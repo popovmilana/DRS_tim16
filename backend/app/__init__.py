@@ -25,6 +25,10 @@ def create_app(config_class=Config) -> Flask:
     socketio.init_app(app, cors_allowed_origins=app.config["CLIENT_ORIGINS"])
 
     from .api import register_blueprints
+    from .api.errors import register_error_handlers
+    from .api.jwt_callbacks import register_jwt_callbacks
 
+    register_error_handlers(app)
+    register_jwt_callbacks(jwt)
     register_blueprints(app)
     return app
