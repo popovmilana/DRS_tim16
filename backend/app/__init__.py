@@ -13,6 +13,7 @@ def create_app(config_class=Config) -> Flask:
 
     # Infrastructure
     from .infrastructure.cache.redis_client import init_redis
+    from .infrastructure.db import models  # noqa: F401  (da ih migracije vide)
 
     db.init_app(app)
     migrate.init_app(app, db)
