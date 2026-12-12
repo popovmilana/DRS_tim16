@@ -1,0 +1,88 @@
+# Platforma za razmenu ribolovnih lokacija i ulova
+
+DRS 2026/2027. Komponente: **Client** (React + TypeScript + Material UI), **Engine** (Flask), **Database** (MySQL), **Redis**.
+
+## Arhitektura
+
+Engine je podeljen na slojeve (Clean Architecture):
+
+```
+backend/app/
+├── domain/          pravila u cistom Python-u (enum-i, validacija, greske) – bez Flask-a i baze
+├── application/     servisi po celinama: logika, poziva repozitorijume, baca greske iz domain-a
+├── infrastructure/  baza (modeli, repozitorijumi), Redis, procesi; imejl i WebSocket dodaju celine
+├── api/             Flask rute: procitaju zahtev, pozovu servis, vrate JSON
+└── cli/             flask komande (seed)
+```
+
+**Pravilo zavisnosti:** `api → application → domain`, a `application → infrastructure`.
+Ruta nikad ne pise SQL upit, servis nikad ne vraca HTTP status, domain ne uvozi nista od toga.
+Primer celog toka: `GET /api/locations` (api/locations → application/locations → LocationRepository).
+
+Client:
+
+```
+frontend/src/
+├── app/             App, router, tema
+├── shared/          api klijent, tipovi, auth, zajednicke komponente
+└── features/        po folder za svaku celinu
+```
+
+## Prvo pokretanje (razvoj)
+
+Potrebno: Python 3.9 + `pipenv==2025.0.4`, Node 24, Docker Desktop.
+
+```bash
+copy .env.example .env
+docker compose up -d db redis mailpit
+
+cd backend
+copy .env.example .env
+pipenv install --dev
+pipenv run flask --app wsgi db upgrade
+pipenv run flask --app wsgi seed
+pipenv run python run.py
+
+cd frontend          # novi terminal
+npm install
+npm run dev
+```
+
+| Adresa | Sta je |
+| --- | --- |
+| http://localhost:5173 | Client (razvoj) |
+| http://localhost:5000/api/health | Engine |
+| http://localhost:8025 | Mailpit (poslati imejlovi) |
+
+Test nalozi, lozinka `Test123!`: `admin@ribolov.rs`, `autor@ribolov.rs`, `ribolovac@ribolov.rs`.
+
+Temelj ne sadrzi funkcionalnosti pojedinacnih celina (prijava, imejl, WebSocket, validacija lokacija), njih pravi svaka celina.
+
+## Zajednicki alati (ne pravi svoje)
+
+| Treba ti | Koristi |
+| --- | --- |
+| Greska ka klijentu | `raise ValidationError("Poruka", {"polje": "opis"})` iz `app.domain.errors` |
+| Validacija | funkcije iz `app.domain.validators` |
+| Zastita rute | `@role_required(Role.AUTOR)`, `current_user_id()` iz `app.api.security` |
+| Upit u bazu | repozitorijum u `infrastructure/db/repositories` (nasledi `BaseRepository`) |
+| Redis | `get_redis()` i imena kljuceva iz `KEYS` u `infrastructure/cache/redis_client.py` |
+| Zaseban proces | `submit(funkcija, ...)` iz `infrastructure/workers/pool.py` |
+| Frontend poziv | `api.get<Tip>('/putanja')`, `errorMessage(err)` iz `shared/api/client` |
+| Uloga na frontu | `const { user, hasRole } = useAuth()` |
+
+## Baza
+
+Model menja samo vlasnik celine, uvek kroz migraciju, i commit-uje je zajedno sa modelom:
+
+```bash
+pipenv run flask --app wsgi db migrate -m "kratak opis"
+pipenv run flask --app wsgi db upgrade
+```
+
+## Git
+
+- `main` uvek radi; rad na granama `feature/<celina>-<opis>`, spajanje preko pull request-a.
+- CI (GitHub Actions) mora biti zelen pre spajanja.
+- `.env` nikad u git, samo `.env.example`.
+- Pre kodiranja upisi svoje rute u `API.md`.

@@ -1,0 +1,60 @@
+# Proverava svaki push i pull request: backend testovi + migracije na pravom MySQL-u,
+# frontend lint + build. Docker provera se dodaje u koraku 10.
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: drs
+          MYSQL_USER: drs
+          MYSQL_PASSWORD: drs
+          MYSQL_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval 5s --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+    env:
+      DATABASE_URL: mysql+pymysql://drs:drs@127.0.0.1:3306/drs
+      REDIS_URL: redis://127.0.0.1:6379/0
+      JWT_SECRET_KEY: ci-samo-za-testiranje-dugacak-kljuc-32
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: Instaliraj zavisnosti
+        run: |
+          pip install pipenv==2025.0.4
+          pipenv install --dev --deploy
+      - name: Testovi
+        run: pipenv run pytest -q
+      - name: Migracije na praznoj MySQL bazi
+        run: pipenv run flask --app wsgi db upgrade
+      - name: Test podaci
+        run: pipenv run flask --app wsgi seed
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.node-version
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
