@@ -31,4 +31,8 @@ def create_app(config_class=Config) -> Flask:
     register_error_handlers(app)
     register_jwt_callbacks(jwt)
     register_blueprints(app)
+   
+    from .cli.seed import register_seed_command
+
+    register_seed_command(app)
     return app
