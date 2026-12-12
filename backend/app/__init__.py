@@ -1,0 +1,29 @@
+import os
+
+from flask import Flask
+
+from .config import Config
+from .extensions import cors, db, jwt, migrate, socketio
+
+
+def create_app(config_class=Config) -> Flask:
+    app = Flask(__name__)
+    app.config.from_object(config_class)
+    os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+
+    # Infrastructure
+    from .infrastructure.cache.redis_client import init_redis
+
+    db.init_app(app)
+    migrate.init_app(app, db)
+    init_redis(app.config["REDIS_URL"])
+
+    # API
+    jwt.init_app(app)
+    cors.init_app(app, resources={r"/api/*": {"origins": app.config["CLIENT_ORIGINS"]}})
+    socketio.init_app(app, cors_allowed_origins=app.config["CLIENT_ORIGINS"])
+
+    from .api import register_blueprints
+
+    register_blueprints(app)
+    return app

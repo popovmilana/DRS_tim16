@@ -1,0 +1,26 @@
+[[source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[packages]
+flask = "*"
+flask-sqlalchemy = "*"
+flask-migrate = "*"
+flask-jwt-extended = "*"
+flask-cors = "*"
+flask-socketio = "*"
+simple-websocket = "*"
+redis = "*"
+pymysql = "*"
+cryptography = "*"
+python-dotenv = "*"
+requests = "*"
+gunicorn = "*"
+
+[dev-packages]
+pytest = "*"
+
+[requires]
+python_version = "3.9"
+python_full_version = "3.9.13"
