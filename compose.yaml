@@ -1,3 +1,6 @@
+# Sve na jednom racunaru:         docker compose up -d --build
+# Samo baza, Redis i Mailpit:     docker compose up -d db redis mailpit   (za razvoj)
+
 services:
   db:
     image: mysql:8.4
@@ -8,10 +11,12 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Postavi MYSQL_PASSWORD u .env}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Postavi MYSQL_ROOT_PASSWORD u .env}
     ports:
+      # samo ovaj racunar (Workbench i Engine pokrenut bez Docker-a)
       - "127.0.0.1:${DB_PORT:-3306}:3306"
     volumes:
       - db_data:/var/lib/mysql
     healthcheck:
+      # zdrava je tek kad aplikacioni korisnik moze da se prijavi u svoju bazu
       test: ["CMD-SHELL", "mysql -h 127.0.0.1 -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" -e 'SELECT 1' \"$$MYSQL_DATABASE\""]
       interval: 5s
       timeout: 5s
@@ -32,6 +37,7 @@ services:
       timeout: 3s
       retries: 10
 
+  # Lazni SMTP server: hvata sve imejlove, pregled na http://localhost:8025
   mailpit:
     image: axllent/mailpit:latest
     restart: unless-stopped
@@ -39,5 +45,39 @@ services:
       - "127.0.0.1:8025:8025"
       - "127.0.0.1:1025:1025"
 
+  engine:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@db:3306/${MYSQL_DATABASE}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Postavi JWT_SECRET_KEY u .env}
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:8080}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+      SMTP_FROM: ${SMTP_FROM:-ribolov@example.test}
+      UPLOAD_FOLDER: /app/uploads
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  client:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      ENGINE_UPSTREAM: engine:5000
+    ports:
+      - "${CLIENT_PORT:-8080}:80"
+    depends_on:
+      - engine
+
 volumes:
   db_data:
+  uploads:

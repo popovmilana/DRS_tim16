@@ -1,5 +1,5 @@
 # Proverava svaki push i pull request: backend testovi + migracije na pravom MySQL-u,
-# frontend lint + build. Docker provera se dodaje u koraku 10.
+# frontend lint + build. Docker image-i se prave da bi se proverilo da li je compose.yaml ispravan i da li se mogu napraviti image-i.
 name: CI
 
 on: [push, pull_request]
@@ -56,3 +56,14 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Proveri compose fajl
+        run: |
+          cp .env.example .env
+          docker compose config -q
+      - name: Napravi image-e
+        run: docker compose build engine client

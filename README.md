@@ -86,3 +86,9 @@ pipenv run flask --app wsgi db upgrade
 - CI (GitHub Actions) mora biti zelen pre spajanja.
 - `.env` nikad u git, samo `.env.example`.
 - Pre kodiranja upisi svoje rute u `API.md`.
+
+
+## Docker
+
+Sve na jednom racunaru: `docker compose up -d --build`, pa http://localhost:8080.
+Test podaci: `docker compose exec engine flask --app wsgi seed`.
