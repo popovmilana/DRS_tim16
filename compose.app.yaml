@@ -1,0 +1,41 @@
+# VISE RACUNARA – racunar B (aplikacija): Engine, Client i Mailpit.
+#   docker compose -f compose.app.yaml up -d --build
+# U .env na ovom racunaru postavi DATA_HOST na IP racunara A.
+
+services:
+  engine:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@${DATA_HOST:?Postavi DATA_HOST na IP racunara A}:${DB_PORT:-3306}/${MYSQL_DATABASE}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@${DATA_HOST:?Postavi DATA_HOST na IP racunara A}:${REDIS_PORT:-6379}/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Postavi JWT_SECRET_KEY u .env}
+      CLIENT_URL: ${CLIENT_URL:?Postavi CLIENT_URL na adresu klijenta, npr. http://192.168.1.21:8080}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+      SMTP_FROM: ${SMTP_FROM:-ribolov@example.test}
+      UPLOAD_FOLDER: /app/uploads
+    volumes:
+      - uploads:/app/uploads
+
+  client:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      ENGINE_UPSTREAM: engine:5000
+    ports:
+      - "${CLIENT_PORT:-8080}:80"
+    depends_on:
+      - engine
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+
+volumes:
+  uploads:

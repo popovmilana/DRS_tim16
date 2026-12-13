@@ -1,0 +1,40 @@
+# VISE RACUNARA – racunar A (podaci): baza i Redis, otvoreni ka lokalnoj mrezi.
+#   docker compose -f compose.data.yaml up -d
+# U .env na ovom racunaru postavi DATA_BIND_IP na njegovu IP adresu u mrezi.
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?Postavi MYSQL_DATABASE u .env}
+      MYSQL_USER: ${MYSQL_USER:?Postavi MYSQL_USER u .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Postavi MYSQL_PASSWORD u .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Postavi MYSQL_ROOT_PASSWORD u .env}
+    ports:
+      - "${DATA_BIND_IP:?Postavi DATA_BIND_IP na IP ovog racunara}:${DB_PORT:-3306}:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" -e 'SELECT 1' \"$$MYSQL_DATABASE\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDISCLI_AUTH\""]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Postavi REDIS_PASSWORD u .env}
+    ports:
+      - "${DATA_BIND_IP:?Postavi DATA_BIND_IP na IP ovog racunara}:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db_data:

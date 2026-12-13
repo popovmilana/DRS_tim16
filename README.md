@@ -92,3 +92,16 @@ pipenv run flask --app wsgi db upgrade
 
 Sve na jednom racunaru: `docker compose up -d --build`, pa http://localhost:8080.
 Test podaci: `docker compose exec engine flask --app wsgi seed`.
+
+
+Vise racunara (A = podaci, B = aplikacija):
+
+```bash
+# Racunar A, u .env: DATA_BIND_IP=<IP racunara A>
+docker compose -f compose.data.yaml up -d
+
+# Racunar B, u .env: DATA_HOST=<IP racunara A>, CLIENT_URL=http://<IP racunara B>:8080
+docker compose -f compose.app.yaml up -d --build
+```
+
+Na racunaru A dozvoli portove 3306 i 6379 u firewall-u.
