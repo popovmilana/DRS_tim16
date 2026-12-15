@@ -39,6 +39,12 @@ Povezivanje i sobe prave Celine 1 i 2. Predlog dogadjaja (klijent salje JWT: `io
 
 | Metod | Putanja | Uloga | Telo zahteva | Odgovor |
 | --- | --- | --- | --- | --- |
+| POST | /users/author-requests | ribolovac | - | AuthorRequest (201) |
+| GET | /users/author-requests/me | ribolovac | - | poslednji AuthorRequest ili null |
+| GET | /users/author-requests | admin | - | lista zahteva |
+| PATCH | /users/author-requests/<id> | admin | status, rejection_reason (kod odbijanja) | AuthorRequest |
+| GET | /users | admin | - | lista User |
+| DELETE | /users/<id> | admin | - | 204 |
 
 ## Celina 3 – Lokacije
 
