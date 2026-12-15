@@ -149,3 +149,267 @@ def test_unauthenticated_author_request(client_and_tokens):
     response = client.post("/api/users/author-requests")
 
     assert response.status_code == 401
+
+def test_admin_list_users(client_and_tokens):
+    client, tokens = client_and_tokens
+
+    response = client.get(
+        "/api/users",
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 200
+    assert len(response.json) == 3
+    assert all("password_hash" not in user for user in response.json)
+
+
+def test_admin_list_author_requests(client_and_tokens):
+    client, tokens = client_and_tokens
+
+    created = client.post(
+        "/api/users/author-requests",
+        headers=auth_header(tokens[Role.RIBOLOVAC]),
+    )
+
+    response = client.get(
+        "/api/users/author-requests",
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert created.status_code == 201
+    assert response.status_code == 200
+    assert len(response.json) == 1
+    assert response.json[0]["id"] == created.json["id"]
+
+
+@pytest.mark.parametrize("role", [Role.RIBOLOVAC, Role.AUTOR])
+@pytest.mark.parametrize(
+    "path",
+    ["/api/users", "/api/users/author-requests"],
+)
+def test_admin_list_forbidden(client_and_tokens, role, path):
+    client, tokens = client_and_tokens
+
+    response = client.get(
+        path,
+        headers=auth_header(tokens[role]),
+    )
+
+    assert response.status_code == 403
+
+def create_pending_request(client, tokens):
+    response = client.post(
+        "/api/users/author-requests",
+        headers=auth_header(tokens[Role.RIBOLOVAC]),
+    )
+
+    assert response.status_code == 201
+    return response.json
+
+
+def find_user_by_role(client, tokens, role):
+    response = client.get(
+        "/api/users",
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 200
+
+    return next(
+        user for user in response.json
+        if user["role"] == role.value
+    )
+
+def test_approve_author_request(client_and_tokens):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    response = client.patch(
+        f"/api/users/author-requests/{item['id']}",
+        json={"status": "odobren"},
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 200
+    assert response.json["status"] == "odobren"
+    assert response.json["decided_at"] is not None
+
+    users_response = client.get(
+        "/api/users",
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    user = next(
+        user for user in users_response.json
+        if user["id"] == item["user_id"]
+    )
+
+    assert user["role"] == "autor"
+
+    repeated = client.post(
+        "/api/users/author-requests",
+        headers=auth_header(tokens[Role.RIBOLOVAC]),
+    )
+
+    assert repeated.status_code == 403
+
+
+def test_reject_author_request(client_and_tokens):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    response = client.patch(
+        f"/api/users/author-requests/{item['id']}",
+        json={
+            "status": "odbijen",
+            "rejection_reason": "Nedovoljno iskustva",
+        },
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 200
+    assert response.json["status"] == "odbijen"
+    assert response.json["rejection_reason"] == "Nedovoljno iskustva"
+
+    user = find_user_by_role(client, tokens, Role.RIBOLOVAC)
+    assert user["id"] == item["user_id"]
+
+
+def test_reject_without_reason(client_and_tokens):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    response = client.patch(
+        f"/api/users/author-requests/{item['id']}",
+        json={"status": "odbijen"},
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 400
+
+
+def test_invalid_request_status(client_and_tokens):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    response = client.patch(
+        f"/api/users/author-requests/{item['id']}",
+        json={"status": "nepostojeci_status"},
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 400
+
+
+def test_decide_request_twice(client_and_tokens):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    url = f"/api/users/author-requests/{item['id']}"
+    headers = auth_header(tokens[Role.ADMIN])
+
+    first = client.patch(
+        url,
+        json={"status": "odobren"},
+        headers=headers,
+    )
+
+    second = client.patch(
+        url,
+        json={"status": "odobren"},
+        headers=headers,
+    )
+
+    assert first.status_code == 200
+    assert second.status_code == 409
+
+
+def test_decide_nonexistent_request(client_and_tokens):
+    client, tokens = client_and_tokens
+
+    response = client.patch(
+        "/api/users/author-requests/999999",
+        json={"status": "odobren"},
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 404
+
+
+def test_decide_request_forbidden(client_and_tokens):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    response = client.patch(
+        f"/api/users/author-requests/{item['id']}",
+        json={"status": "odobren"},
+        headers=auth_header(tokens[Role.RIBOLOVAC]),
+    )
+
+    assert response.status_code == 403
+
+def test_delete_user(client_and_tokens):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    user_id = item["user_id"]
+    headers = auth_header(tokens[Role.ADMIN])
+
+    response = client.delete(
+        f"/api/users/{user_id}",
+        headers=headers,
+    )
+
+    assert response.status_code == 204
+
+    users_response = client.get(
+        "/api/users",
+        headers=headers,
+    )
+
+    assert all(
+        user["id"] != user_id
+        for user in users_response.json
+    )
+
+    requests_response = client.get(
+        "/api/users/author-requests",
+        headers=headers,
+    )
+
+    assert requests_response.json == []
+
+
+def test_delete_admin_forbidden(client_and_tokens):
+    client, tokens = client_and_tokens
+    admin = find_user_by_role(client, tokens, Role.ADMIN)
+
+    response = client.delete(
+        f"/api/users/{admin['id']}",
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 403
+
+
+def test_delete_nonexistent_user(client_and_tokens):
+    client, tokens = client_and_tokens
+
+    response = client.delete(
+        "/api/users/999999",
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 404
+
+
+def test_delete_user_forbidden(client_and_tokens):
+    client, tokens = client_and_tokens
+    user = find_user_by_role(client, tokens, Role.RIBOLOVAC)
+
+    response = client.delete(
+        f"/api/users/{user['id']}",
+        headers=auth_header(tokens[Role.RIBOLOVAC]),
+    )
+
+    assert response.status_code == 403

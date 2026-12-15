@@ -1,5 +1,5 @@
 ﻿"""Rute za celinu: users."""
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, request
 
 from ...application.users import service
 from ...domain.enums import Role
@@ -26,3 +26,35 @@ def request_author_role():
 def get_my_author_request():
     result = service.get_my_author_request(current_user_id())
     return jsonify(result), 200
+
+@bp.get("")
+@role_required(Role.ADMIN)
+def list_users():
+    return jsonify(service.list_users(current_user_id()))
+
+
+@bp.get("/author-requests")
+@role_required(Role.ADMIN)
+def list_author_requests():
+    return jsonify(
+        service.list_author_requests(current_user_id())
+    )
+
+
+@bp.patch("/author-requests/<int:request_id>")
+@role_required(Role.ADMIN)
+def decide_author_request(request_id):
+    result = service.decide_author_request(
+        current_user_id(),
+        request_id,
+        request.get_json(silent=True),
+    )
+
+    return jsonify(result), 200
+
+
+@bp.delete("/<int:user_id>")
+@role_required(Role.ADMIN)
+def delete_user(user_id):
+    service.delete_user(current_user_id(), user_id)
+    return "", 204

@@ -36,3 +36,19 @@ class AuthorRequestRepository(BaseRepository[AuthorRequest]):
             .limit(1)
         )
         return db.session.scalars(query).first()
+
+    def list_newest(self):
+        query = db.select(AuthorRequest).order_by(
+            AuthorRequest.created_at.desc(),
+            AuthorRequest.id.desc(),
+        )
+        return list(db.session.scalars(query))
+
+    def get_for_update(self, request_id: int) -> Optional[AuthorRequest]:
+        query = (
+            db.select(AuthorRequest)
+            .where(AuthorRequest.id == request_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return db.session.scalars(query).first()
