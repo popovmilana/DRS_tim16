@@ -17,8 +17,21 @@ from app.extensions import socketio
 from app.infrastructure.realtime import events
 from app.infrastructure.cache.redis_client import KEYS
 
+from app.infrastructure.email import sender
+
 @pytest.fixture
-def client_and_tokens():
+def queued_emails(monkeypatch):
+    emails = []
+
+    def fake_submit(fn, *args, **kwargs):
+        emails.append((fn, args, kwargs))
+
+    monkeypatch.setattr(sender, "submit", fake_submit)
+
+    return emails
+
+@pytest.fixture
+def client_and_tokens(queued_emails):
     app = Flask(__name__)
 
     app.config.update(
@@ -26,6 +39,12 @@ def client_and_tokens():
         SQLALCHEMY_DATABASE_URI="sqlite:///:memory:",
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         JWT_SECRET_KEY="test-secret-key-for-users-only-123456",
+        SMTP_HOST="localhost",
+        SMTP_PORT=1025,
+        SMTP_FROM="ribolov@test.rs",
+        SMTP_USERNAME="",
+        SMTP_PASSWORD="",
+        SMTP_USE_TLS=False,
     )
 
     db.init_app(app)
@@ -572,3 +591,115 @@ def test_websocket_expired_after_connect(websocket_setup, monkeypatch):
     create_pending_request(client, tokens)
 
     assert not admin.is_connected()
+
+def test_approval_queues_email(client_and_tokens, queued_emails):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    response = client.patch(
+        f"/api/users/author-requests/{item['id']}",
+        json={"status": "odobren"},
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 200
+    assert len(queued_emails) == 1
+
+    fn, args, _ = queued_emails[0]
+    settings, recipient, subject, text = args
+
+    assert fn is sender.send_email
+    assert recipient == "ribolovac@test.rs"
+    assert "odobren" in subject
+    assert settings["port"] == 1025
+
+
+def test_rejection_queues_email(client_and_tokens, queued_emails):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    response = client.patch(
+        f"/api/users/author-requests/{item['id']}",
+        json={
+            "status": "odbijen",
+            "rejection_reason": "Nedovoljno iskustva",
+        },
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 200
+    assert len(queued_emails) == 1
+
+    fn, args, _ = queued_emails[0]
+    settings, recipient, subject, text = args
+
+    assert fn is sender.send_email
+    assert recipient == "ribolovac@test.rs"
+    assert "odbijen" in subject
+    assert "Nedovoljno iskustva" in text
+
+
+def test_invalid_decision_does_not_queue_email(
+    client_and_tokens, queued_emails
+):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    response = client.patch(
+        f"/api/users/author-requests/{item['id']}",
+        json={"status": "odbijen"},
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 400
+    assert queued_emails == []
+
+
+def test_repeated_decision_does_not_queue_second_email(
+    client_and_tokens, queued_emails
+):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    url = f"/api/users/author-requests/{item['id']}"
+    headers = auth_header(tokens[Role.ADMIN])
+
+    first = client.patch(
+        url, json={"status": "odobren"}, headers=headers
+    )
+
+    second = client.patch(
+        url, json={"status": "odobren"}, headers=headers
+    )
+
+    assert first.status_code == 200
+    assert second.status_code == 409
+    assert len(queued_emails) == 1
+
+
+def test_email_failure_does_not_rollback_decision(
+    client_and_tokens, monkeypatch
+):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    def failing_submit(*args, **kwargs):
+        raise RuntimeError("Worker nije dostupan")
+
+    monkeypatch.setattr(sender, "submit", failing_submit)
+
+    response = client.patch(
+        f"/api/users/author-requests/{item['id']}",
+        json={"status": "odobren"},
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 200
+    assert response.json["status"] == "odobren"
+
+    saved = client.get(
+        "/api/users/author-requests/me",
+        headers=auth_header(tokens[Role.RIBOLOVAC]),
+    )
+
+    assert saved.json["status"] == "odobren"

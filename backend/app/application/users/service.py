@@ -22,6 +22,8 @@ from ...domain.errors import ValidationError
 import logging
 from ...infrastructure.realtime.events import notify_author_request
 
+from ...infrastructure.email.sender import queue_email
+
 users = UserRepository()
 author_requests = AuthorRequestRepository()
 
@@ -152,14 +154,40 @@ def decide_author_request(admin_id: int, request_id: int, data):
         author_request.rejection_reason = reason
         author_request.decided_at = datetime.utcnow()
 
+        recipient = user.email
         result = author_request.to_dict()
         author_requests.commit()
-
-        return result
 
     except Exception:
         author_requests.rollback()
         raise
+
+    if status == RequestStatus.ODOBREN.value:
+        subject = "Zahtev za ulogu autora je odobren"
+        text = (
+            "Postovani,\n\n"
+            "Vas zahtev za ulogu autora je odobren. "
+            "Sada mozete dodavati ribolovne lokacije.\n\n"
+            "Srdacan pozdrav!"
+        )
+
+    else:
+        subject = "Zahtev za ulogu autora je odbijen"
+        text = (
+            "Postovani,\n\n"
+            "Vas zahtev za ulogu autora je odbijen.\n"
+            f"Razlog odbijanja: {reason}\n\n"
+            "Srdacan pozdrav!"
+        )
+
+    try:
+        queue_email(recipient, subject, text)
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "Slanje obavestenja nije zakazano."
+        )
+
+    return result
 
 
 def delete_user(admin_id: int, user_id: int):
