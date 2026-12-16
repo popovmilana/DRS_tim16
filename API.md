@@ -44,7 +44,25 @@ Povezivanje i sobe prave Celine 1 i 2. Predlog dogadjaja (klijent salje JWT: `io
 
 | Metod | Putanja | Uloga | Telo zahteva | Odgovor |
 | --- | --- | --- | --- | --- |
-| GET | /locations | javno | | lista Location (primer obrasca) |
+| GET | /locations | javno | | lista Location, najnovije prve |
+| GET | /locations/&lt;id&gt; | javno (prijavljen vidi i svoje) | | LocationDetails: Location + `author {id, first_name, last_name}`, `rating {average, count, mine}`, `favorites_count`, `is_favorite` |
+| POST | /locations | autor | LocationInput | 201, LocationDetails |
+| PUT | /locations/&lt;id&gt; | autor, samo vlasnik | LocationInput (cela lokacija) | LocationDetails |
+| DELETE | /locations/&lt;id&gt; | autor, samo vlasnik | | 204 (brisu se i ocene, omiljeni, komentari, ulovi) |
+| PUT | /locations/&lt;id&gt;/rating | prijavljen, nije autor lokacije | `{value: 1-5}` | `{average, count, mine}`; ponovna ocena menja staru |
+| POST | /locations/&lt;id&gt;/favorite | prijavljen | | `{is_favorite, favorites_count}` |
+| DELETE | /locations/&lt;id&gt;/favorite | prijavljen | | `{is_favorite, favorites_count}` |
+| GET | /locations/&lt;id&gt;/comments | javno | | lista Comment, najnoviji prvi |
+| POST | /locations/&lt;id&gt;/comments | prijavljen | `{title, text, image_url?}` | 201, Comment |
+
+**LocationInput:** `name`* (do 128), `latitude`* (-90..90), `longitude`* (-180..180), `water_type`* (reka, jezero, kanal, more, sljuncara...),
+`target_fish`* (lista, bar jedna), `difficulty`* (pocetnik, srednji, napredni), `season`, `time_of_day`, `trip_duration`,
+`recommended_anglers` (1-100), `equipment`, `technique`, `image_url`,
+`tags {night_fishing, is_free, kid_friendly, permit_required}`. `*` = obavezno.
+
+**Comment:** `{id, location_id, title, text, image_url, created_at, user {id, first_name, last_name}}`
+
+Greske: 400 validacija (`details` po poljima), 401 nije prijavljen, 403 nije autor / tudja lokacija / ocena sopstvene, 404 lokacija ne postoji.
 
 ## Celina 4 – Prognoza
 

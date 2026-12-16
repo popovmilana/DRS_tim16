@@ -10,7 +10,7 @@ from werkzeug.security import generate_password_hash
 
 from ..domain.enums import Role
 from ..extensions import db
-from ..infrastructure.db.models import User
+from ..infrastructure.db.models import Comment, Favorite, Location, Rating, User
 
 PASSWORD = "Test123!"
 
@@ -33,6 +33,50 @@ def seed_users():
     db.session.flush()  # korisnici dobijaju id
 
 
+def seed_locations():
+    """Celina 3: tri lokacije autora, ocene i komentar ribolovca."""
+    autor = db.session.scalar(db.select(User).filter_by(email="autor@ribolov.rs"))
+    ribolovac = db.session.scalar(db.select(User).filter_by(email="ribolovac@ribolov.rs"))
+
+    dunav = Location(
+        author_id=autor.id, name="Dunav kod Banatske Palanke", latitude=44.8217, longitude=21.3389,
+        water_type="reka", target_fish=["som", "smudj", "deverika"],
+        season="prolece i jesen", time_of_day="rano jutro i sumrak", trip_duration="ceo dan",
+        difficulty="srednji", recommended_anglers=3,
+        equipment="feeder stap 3.6 m, najlon 0.25 mm; mamci: crvi, kukuruz",
+        technique="Zabaciti feeder 30-40 m od obale, primamu obnavljati na 15 minuta.",
+        night_fishing=True, is_free=True,
+    )
+    srebrno = Location(
+        author_id=autor.id, name="Srebrno jezero", latitude=44.7745, longitude=21.4058,
+        water_type="jezero", target_fish=["saran", "amur"],
+        season="leto", time_of_day="noc", trip_duration="vikend",
+        difficulty="pocetnik", recommended_anglers=4,
+        equipment="saranski stap, bojli 20 mm", technique="Hair rig sa bojlijem, tiho zabacivanje uz trsku.",
+        night_fishing=True, kid_friendly=True, permit_required=True,
+    )
+    tisa = Location(
+        author_id=autor.id, name="Tisa kod Titela", latitude=45.2060, longitude=20.2950,
+        water_type="reka", target_fish=["stuka", "grgec"],
+        season="jesen i zima", time_of_day="pre podne", trip_duration="pola dana",
+        difficulty="napredni", recommended_anglers=2,
+        equipment="spin stap, varalice 5-10 cm", technique="Spinovanje uz kamenje i potopljeno drvece.",
+        permit_required=True,
+    )
+    db.session.add_all([dunav, srebrno, tisa])
+    db.session.flush()
+
+    db.session.add_all([
+        Rating(user_id=ribolovac.id, location_id=dunav.id, value=5),
+        Rating(user_id=ribolovac.id, location_id=srebrno.id, value=4),
+        Favorite(user_id=ribolovac.id, location_id=dunav.id),
+        Comment(
+            user_id=ribolovac.id, location_id=dunav.id, title="Odlican som",
+            text="Uhvatila sam soma od 8 kg na kedera, preporuka za jesen.",
+        ),
+    ])
+
+
 def run_seed(reset=False):
     if reset:
         db.drop_all()
@@ -42,7 +86,7 @@ def run_seed(reset=False):
         return
 
     seed_users()
-    # Celina 3 ovde dodaje: seed_locations()
+    seed_locations()  # Celina 3
     # Celina 1 ovde dodaje: seed_catches()
 
     db.session.commit()

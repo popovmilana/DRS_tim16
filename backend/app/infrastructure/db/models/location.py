@@ -126,3 +126,20 @@ class Comment(db.Model):
 
     location = db.relationship("Location", back_populates="comments")
     user = db.relationship("User")
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "location_id": self.location_id,
+            "title": self.title,
+            "text": self.text,
+            "image_url": self.image_url,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "user": {
+                "id": self.user.id,
+                "first_name": self.user.first_name,
+                "last_name": self.user.last_name,
+            }
+            if self.user
+            else None,
+        }
