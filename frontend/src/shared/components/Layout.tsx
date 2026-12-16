@@ -15,6 +15,7 @@ export default function Layout() {
           <Button color="inherit" component={NavLink} to="/locations">Lokacije</Button>
           {isAuthenticated && <Button color="inherit" component={NavLink} to="/catches">Moj ulov</Button>}
           {isAuthenticated && <Button color="inherit" component={NavLink} to="/profile">Profil</Button>}
+          {hasRole('ribolovac', 'autor') && (<Button color="inherit" component={NavLink} to="/author-request">Zahtev za autora</Button>)}
           {hasRole('admin') && <Button color="inherit" component={NavLink} to="/admin">Admin</Button>}
           {isAuthenticated ? (
             <Button color="inherit" variant="outlined" onClick={clearSession}>Odjava</Button>

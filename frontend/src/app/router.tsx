@@ -13,6 +13,7 @@ import ProfilePage from '../features/users/ProfilePage'
 import ProtectedRoute from '../shared/auth/ProtectedRoute'
 import Layout from '../shared/components/Layout'
 import Placeholder from '../shared/components/Placeholder'
+import AuthorRequestPage from '../features/users/AuthorRequestPage'
 
 export const router = createBrowserRouter([
   {
@@ -33,6 +34,17 @@ export const router = createBrowserRouter([
         children: [
           { path: 'profile', element: <ProfilePage /> },               // Celina 2
           { path: 'catches', element: <CatchLogPage /> },              // Celina 1
+        ],
+      },
+
+      // Zahtev za ulogu autora - Celina 2
+      {
+        element: <ProtectedRoute roles={['ribolovac', 'autor']} />,
+        children: [
+          {
+            path: 'author-request',
+            element: <AuthorRequestPage />,
+          },
         ],
       },
 
