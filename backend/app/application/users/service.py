@@ -19,7 +19,8 @@ from ...infrastructure.db.repositories.user_repository import (
 )
 from datetime import datetime
 from ...domain.errors import ValidationError
-
+import logging
+from ...infrastructure.realtime.events import notify_author_request
 
 users = UserRepository()
 author_requests = AuthorRequestRepository()
@@ -51,12 +52,18 @@ def request_author_role(user_id: int) -> dict:
         result = author_request.to_dict()
         author_requests.commit()
 
-        return result
-
     except Exception:
         author_requests.rollback()
         raise
 
+    try:
+        notify_author_request(result)
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "WebSocket obavestenje nije poslato."
+        )
+
+    return result
 
 def get_my_author_request(user_id: int):
     user = users.get(user_id)

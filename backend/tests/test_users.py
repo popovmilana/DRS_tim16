@@ -10,6 +10,12 @@ from app.api.errors import register_error_handlers
 from app.domain.enums import Role, Gender
 from app.infrastructure.db.models.user import User
 
+from datetime import timedelta
+from flask_jwt_extended import decode_token
+
+from app.extensions import socketio
+from app.infrastructure.realtime import events
+from app.infrastructure.cache.redis_client import KEYS
 
 @pytest.fixture
 def client_and_tokens():
@@ -413,3 +419,156 @@ def test_delete_user_forbidden(client_and_tokens):
     )
 
     assert response.status_code == 403
+
+class FakeRedis:
+    def __init__(self):
+        self.blocked = set()
+
+    def exists(self, key):
+        return key in self.blocked
+
+
+@pytest.fixture
+def websocket_setup(client_and_tokens, monkeypatch):
+    client, tokens = client_and_tokens
+    app = client.application
+
+    fake_redis = FakeRedis()
+
+    monkeypatch.setattr(
+        events,
+        "get_redis",
+        lambda: fake_redis,
+    )
+
+    socketio.init_app(app)
+    events.register_realtime_handlers(app)
+
+    connections = []
+
+    def connect(auth=None):
+        connection = socketio.test_client(app, auth=auth)
+        connections.append(connection)
+        return connection
+
+    yield client, tokens, connect, fake_redis
+
+    for connection in connections:
+        if connection.is_connected():
+            connection.disconnect()
+
+
+def block_token(client, fake_redis, token):
+    with client.application.app_context():
+        payload = decode_token(token)
+
+    fake_redis.blocked.add(
+        KEYS.JWT_BLOCKLIST.format(jti=payload["jti"])
+    )
+
+def test_websocket_only_admin_receives_request(websocket_setup):
+    client, tokens, connect, _ = websocket_setup
+
+    admin = connect({"token": tokens[Role.ADMIN]})
+    fisherman = connect({"token": tokens[Role.RIBOLOVAC]})
+    author = connect({"token": tokens[Role.AUTOR]})
+
+    assert admin.is_connected()
+    assert fisherman.is_connected()
+    assert author.is_connected()
+
+    item = create_pending_request(client, tokens)
+
+    received = admin.get_received()
+
+    notifications = [
+        event for event in received
+        if event["name"] == "author_request:new"
+    ]
+
+    assert len(notifications) == 1
+    assert notifications[0]["args"][0]["id"] == item["id"]
+
+    assert fisherman.get_received() == []
+    assert author.get_received() == []
+
+@pytest.mark.parametrize("auth", [None, {"token": "invalid-token"}])
+def test_websocket_invalid_token(websocket_setup, auth):
+    _, _, connect, _ = websocket_setup
+
+    connection = connect(auth)
+
+    assert not connection.is_connected()
+
+
+def test_websocket_revoked_token(websocket_setup):
+    client, tokens, connect, fake_redis = websocket_setup
+
+    token = tokens[Role.ADMIN]
+    block_token(client, fake_redis, token)
+
+    connection = connect({"token": token})
+
+    assert not connection.is_connected()
+
+
+def test_websocket_expired_token(websocket_setup):
+    client, tokens, connect, _ = websocket_setup
+
+    admin = find_user_by_role(client, tokens, Role.ADMIN)
+
+    with client.application.app_context():
+        expired_token = create_access_token(
+            identity=str(admin["id"]),
+            additional_claims={"role": "admin"},
+            expires_delta=timedelta(seconds=-1),
+        )
+
+    connection = connect({"token": expired_token})
+
+    assert not connection.is_connected()
+
+
+def test_websocket_role_mismatch(websocket_setup):
+    client, tokens, connect, _ = websocket_setup
+
+    user = find_user_by_role(client, tokens, Role.RIBOLOVAC)
+
+    with client.application.app_context():
+        token = create_access_token(
+            identity=str(user["id"]),
+            additional_claims={"role": "admin"},
+        )
+
+    connection = connect({"token": token})
+
+    assert not connection.is_connected()
+
+
+def test_websocket_revoked_after_connect(websocket_setup):
+    client, tokens, connect, fake_redis = websocket_setup
+
+    token = tokens[Role.ADMIN]
+    admin = connect({"token": token})
+
+    assert admin.is_connected()
+
+    block_token(client, fake_redis, token)
+
+    create_pending_request(client, tokens)
+
+    assert not admin.is_connected()
+
+
+def test_websocket_expired_after_connect(websocket_setup, monkeypatch):
+    client, tokens, connect, _ = websocket_setup
+
+    admin = connect({"token": tokens[Role.ADMIN]})
+
+    assert admin.is_connected()
+
+    monkeypatch.setattr(events, "time", lambda: float("inf"))
+
+    create_pending_request(client, tokens)
+
+    assert not admin.is_connected()
