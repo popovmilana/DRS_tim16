@@ -31,9 +31,11 @@ Povezivanje i sobe prave Celine 1 i 2. Predlog dogadjaja (klijent salje JWT: `io
 
 | Metod | Putanja | Uloga | Telo zahteva | Odgovor |
 | --- | --- | --- | --- | --- |
-| POST | /auth/register | javno | | |
-| POST | /auth/login | javno | | |
-| POST | /auth/logout | prijavljen | | |
+| POST | /auth/register | javno | `{first_name, last_name, email, password, birth_date, gender, country, street, street_number}` | 201 User; 400 neispravni podaci; 409 imejl zauzet |
+| POST | /auth/login | javno | `{email, password}` | 200 `{token, user}`; 400 prazna polja; 401 pogrešan imejl ili lozinka; 429 blokiran 15 min |
+| POST | /auth/logout | prijavljen | - | 200 `{message}`; 401 nije prijavljen |
+
+Pravila za registraciju: sva polja su obavezna, lozinka ima bar 8 znakova, `birth_date` je u prošlosti, `gender` je `muski`, `zenski` ili `drugo`. Novi korisnik dobija ulogu `ribolovac`.
 
 ## Celina 2 – Korisnici, admin, izvestaji
 
