@@ -5,6 +5,8 @@ TODO:
   Redis: 3 neuspesna pokusaja -> blokada 15 min; odjava -> crna lista do isteka tokena
   Token pravi sa: create_access_token(identity=str(user.id), additional_claims={'role': user.role})
 """
+
+import time
 from datetime import date
 from typing import Any, Dict
 from flask_jwt_extended import create_access_token
@@ -137,3 +139,9 @@ class AuthService:
             cache.set(KEYS.LOGIN_LOCK.format(email=email), "1", ex=LOCK_SECONDS)
             cache.delete(fails_key)
             raise TooManyRequestsError("Previse neuspesnih pokusaja. Nalog je blokiran na 15 minuta.")
+
+    
+    def logout(self, jti: str, expires_at: int) -> None:
+        seconds_left = int(expires_at - time.time())
+        if seconds_left > 0:
+            get_redis().set(KEYS.JWT_BLOCKLIST.format(jti=jti), "1", ex=seconds_left)
