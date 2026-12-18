@@ -15,3 +15,9 @@ def ping():
 def register():
     data = request.get_json(silent=True)
     return jsonify(AuthService().register(data)), 201
+
+
+@bp.post("/login")
+def login():
+    data = request.get_json(silent=True)
+    return jsonify(AuthService().login(data))

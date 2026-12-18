@@ -7,12 +7,12 @@ TODO:
 """
 from datetime import date
 from typing import Any, Dict
-
+from flask_jwt_extended import create_access_token
 from sqlalchemy.exc import IntegrityError
-from werkzeug.security import generate_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from ...domain.enums import Gender, Role, values
-from ...domain.errors import ConflictError, ValidationError
+from ...domain.errors import ConflictError, UnauthorizedError, ValidationError
 from ...domain.validators import require_fields, validate_email
 from ...infrastructure.db.models import User
 from ...infrastructure.db.repositories.user_repository import UserRepository
@@ -100,3 +100,18 @@ class AuthService:
             self.repository.rollback()
             raise taken
         return user.to_dict()
+
+    def login(self, data: Any) -> Dict[str, Any]:
+        if not isinstance(data, dict):
+            raise ValidationError("Neispravan zahtev.")
+        errors = require_fields(data, "email", "password")
+        if errors:
+            raise ValidationError("Unesi imejl i lozinku.", errors)
+
+        email = str(data["email"]).strip().lower()
+        user = self.repository.find_by_email(email)
+        if user is None or not check_password_hash(user.password_hash, str(data["password"])):
+            raise UnauthorizedError("Pogresan imejl ili lozinka.")
+
+        token = create_access_token(identity=str(user.id), additional_claims={"role": user.role})
+        return {"token": token, "user": user.to_dict()}
