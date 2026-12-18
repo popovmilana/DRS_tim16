@@ -12,12 +12,15 @@ from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ...domain.enums import Gender, Role, values
-from ...domain.errors import ConflictError, UnauthorizedError, ValidationError
+from ...domain.errors import ConflictError, TooManyRequestsError, UnauthorizedError, ValidationError
 from ...domain.validators import require_fields, validate_email
+from ...infrastructure.cache.redis_client import KEYS, get_redis
 from ...infrastructure.db.models import User
 from ...infrastructure.db.repositories.user_repository import UserRepository
 
 MIN_PASSWORD_LENGTH = 8
+MAX_LOGIN_FAILS = 3
+LOCK_SECONDS = 15 * 60  # 15 minuta izraženo u sekundama
 
 # polje: najveca duzina (ista kao u tabeli users)
 TEXT_FIELDS = {
@@ -109,9 +112,28 @@ class AuthService:
             raise ValidationError("Unesi imejl i lozinku.", errors)
 
         email = str(data["email"]).strip().lower()
+        cache = get_redis()
+
+        lock_key = KEYS.LOGIN_LOCK.format(email=email)
+        if cache.exists(lock_key):
+            minutes = max(cache.ttl(lock_key), 0) // 60 + 1
+            raise TooManyRequestsError(f"Nalog je privremeno blokiran. Pokusaj ponovo za oko {minutes} min.")
+
         user = self.repository.find_by_email(email)
         if user is None or not check_password_hash(user.password_hash, str(data["password"])):
+            self._register_failure(email)
             raise UnauthorizedError("Pogresan imejl ili lozinka.")
 
+        cache.delete(KEYS.LOGIN_FAILS.format(email=email))
         token = create_access_token(identity=str(user.id), additional_claims={"role": user.role})
         return {"token": token, "user": user.to_dict()}
+
+    def _register_failure(self, email: str) -> None:
+        cache = get_redis()
+        fails_key = KEYS.LOGIN_FAILS.format(email=email)
+        fails = cache.incr(fails_key)
+        cache.expire(fails_key, LOCK_SECONDS)
+        if fails >= MAX_LOGIN_FAILS:
+            cache.set(KEYS.LOGIN_LOCK.format(email=email), "1", ex=LOCK_SECONDS)
+            cache.delete(fails_key)
+            raise TooManyRequestsError("Previse neuspesnih pokusaja. Nalog je blokiran na 15 minuta.")
