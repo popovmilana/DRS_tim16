@@ -9,6 +9,10 @@ from .base import BaseRepository
 class UserRepository(BaseRepository[User]):
     model = User
 
+    def find_by_email(self, email: str) -> Optional[User]:
+        query = db.select(User).where(User.email == email)
+        return db.session.scalar(query)
+
     def get_for_update(self, user_id: int) -> Optional[User]:
         query = (
             db.select(User)
@@ -32,7 +36,10 @@ class AuthorRequestRepository(BaseRepository[AuthorRequest]):
         query = (
             db.select(AuthorRequest)
             .where(AuthorRequest.user_id == user_id)
-            .order_by(AuthorRequest.created_at.desc(), AuthorRequest.id.desc())
+            .order_by(
+                AuthorRequest.created_at.desc(),
+                AuthorRequest.id.desc(),
+            )
             .limit(1)
         )
         return db.session.scalars(query).first()
