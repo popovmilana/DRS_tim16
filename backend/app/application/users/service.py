@@ -1,10 +1,11 @@
-﻿"""Celina 2 - Korisnici i administracija
+﻿"""Celina 2 - Korisnici i administracija.
 
-TODO:
-  get_profile, update_profile, set_profile_image
-  request_author_role (+ WebSocket obavestenje adminima: socketio.emit(..., to='admins'))
-  list_users, delete_user, approve_request, reject_request(reason) + imejl u zasebnom procesu (workers.submit)
-  author_profile(user_id)
+KT1:
+    Podnosenje i pregled zahteva za ulogu autora.
+    Administratorski pregled i brisanje korisnika.
+    Odobravanje i odbijanje zahteva.
+    WebSocket obavestenja i imejlovi u zasebnom procesu.
+
 """
 from ...domain.enums import Role, RequestStatus
 from ...domain.errors import (
@@ -127,9 +128,18 @@ def decide_author_request(admin_id: int, request_id: int, data):
                 )
 
             reason = reason.strip()
+
+            if len(reason) > 1000:
+                raise ValidationError(
+                    "Razlog odbijanja je predugacak.",
+                    {
+                        "rejection_reason":
+                            "Dozvoljeno je najvise 1000 karaktera."
+                    },
+                )
         else:
             reason = None
-
+            
         existing = author_requests.get(request_id)
 
         if existing is None:

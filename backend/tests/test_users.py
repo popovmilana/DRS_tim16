@@ -703,3 +703,48 @@ def test_email_failure_does_not_rollback_decision(
     )
 
     assert saved.json["status"] == "odobren"
+
+@pytest.mark.parametrize("reason", ["   ", 123, "a" * 1001])
+def test_invalid_rejection_reason(
+    client_and_tokens, queued_emails, reason
+):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    response = client.patch(
+        f"/api/users/author-requests/{item['id']}",
+        json={
+            "status": "odbijen",
+            "rejection_reason": reason,
+        },
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 400
+    assert queued_emails == []
+
+    saved = client.get(
+        "/api/users/author-requests/me",
+        headers=auth_header(tokens[Role.RIBOLOVAC]),
+    )
+
+    assert saved.json["status"] == "na_cekanju"
+
+
+def test_rejection_reason_max_length(client_and_tokens):
+    client, tokens = client_and_tokens
+    item = create_pending_request(client, tokens)
+
+    reason = "a" * 1000
+
+    response = client.patch(
+        f"/api/users/author-requests/{item['id']}",
+        json={
+            "status": "odbijen",
+            "rejection_reason": reason,
+        },
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 200
+    assert response.json["rejection_reason"] == reason

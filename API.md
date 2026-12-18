@@ -42,9 +42,9 @@ Pravila za registraciju: sva polja su obavezna, lozinka ima bar 8 znakova, `birt
 | Metod | Putanja | Uloga | Telo zahteva | Odgovor |
 | --- | --- | --- | --- | --- |
 | POST | /users/author-requests | ribolovac | - | AuthorRequest (201) |
-| GET | /users/author-requests/me | ribolovac | - | poslednji AuthorRequest ili null |
+| GET | /users/author-requests/me | ribolovac, autor | - | poslednji AuthorRequest ili null |
 | GET | /users/author-requests | admin | - | lista zahteva |
-| PATCH | /users/author-requests/<id> | admin | status, rejection_reason (kod odbijanja) | AuthorRequest |
+| PATCH | /users/author-requests/&lt;id&gt; | admin | status, rejection_reason (obavezan kod odbijanja, maks. 1000 karaktera) | AuthorRequest |
 | GET | /users | admin | - | lista User |
 | DELETE | /users/<id> | admin | - | 204 |
 

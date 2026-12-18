@@ -40,6 +40,8 @@ export default function AdminPage() {
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
 
+  const reasonLength = Array.from(reason.trim()).length
+
   const loadId = useRef(0)
   const token = tokenStore.get()
 
@@ -74,7 +76,7 @@ export default function AdminPage() {
     return loadData()
   }, [loadData])
 
-    useEffect(() => {
+  useEffect(() => {
     const initialLoad = window.setTimeout(() => {
       void loadData()
     }, 0)
@@ -121,6 +123,11 @@ export default function AdminPage() {
 
     if (action.kind === 'reject' && !reason.trim()) {
       setActionError('Razlog odbijanja je obavezan.')
+      return
+    }
+
+    if (action.kind === 'reject' && reasonLength > 1000) {
+      setActionError('Razlog može imati najviše 1000 karaktera.')
       return
     }
 
@@ -176,7 +183,11 @@ export default function AdminPage() {
           Administracija
         </Typography>
 
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: 'center' }}
+        >
           <Chip
             label={live ? 'Povezano uživo' : 'Veza uživo nije dostupna'}
             color={live ? 'success' : 'default'}
@@ -193,10 +204,17 @@ export default function AdminPage() {
         </Stack>
       </Stack>
 
-      {error && <Alert severity="error">{error}</Alert>}
+      {error && (
+        <Alert severity="error">
+          {error}
+        </Alert>
+      )}
 
       {notice && (
-        <Alert severity="success" onClose={() => setNotice('')}>
+        <Alert
+          severity="success"
+          onClose={() => setNotice('')}
+        >
           {notice}
         </Alert>
       )}
@@ -208,7 +226,12 @@ export default function AdminPage() {
       )}
 
       <Box>
-        <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 2 }}>          <Typography variant="h6">
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{ alignItems: 'center', mb: 2 }}
+        >
+          <Typography variant="h6">
             Zahtevi za ulogu autora
           </Typography>
 
@@ -232,7 +255,9 @@ export default function AdminPage() {
 
             <TableBody>
               {requests.map((item) => {
-                const user = users.find((u) => u.id === item.user_id)
+                const user = users.find(
+                  (u) => u.id === item.user_id,
+                )
 
                 return (
                   <TableRow key={item.id}>
@@ -437,6 +462,8 @@ export default function AdminPage() {
                 required
                 fullWidth
                 disabled={busy}
+                error={reasonLength > 1000}
+                helperText={`${reasonLength}/1000 karaktera`}
               />
             )}
           </Stack>
@@ -454,7 +481,9 @@ export default function AdminPage() {
             variant="contained"
             color={action?.kind === 'approve' ? 'success' : 'error'}
             disabled={
-              busy || (action?.kind === 'reject' && !reason.trim())
+              busy ||
+              (action?.kind === 'reject' &&
+                (!reason.trim() || reasonLength > 1000))
             }
             onClick={() => void confirmAction()}
           >
