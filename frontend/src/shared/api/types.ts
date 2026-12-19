@@ -27,3 +27,23 @@ export interface Location {
   }
   created_at: string
 }
+
+export interface AdminUser {
+  id: number
+  first_name: string
+  last_name: string
+  email: string
+  role: Role
+  joined_at: string | null
+}
+
+export type RequestStatus = 'na_cekanju' | 'odobren' | 'odbijen'
+
+export interface AuthorRequest {
+  id: number
+  user_id: number
+  status: RequestStatus
+  rejection_reason: string | null
+  created_at: string
+  decided_at: string | null
+}

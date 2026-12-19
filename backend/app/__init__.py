@@ -24,6 +24,10 @@ def create_app(config_class=Config) -> Flask:
     cors.init_app(app, resources={r"/api/*": {"origins": app.config["CLIENT_ORIGINS"]}})
     socketio.init_app(app, cors_allowed_origins=app.config["CLIENT_ORIGINS"])
 
+    from .infrastructure.realtime.events import register_realtime_handlers
+    
+    register_realtime_handlers(app)
+
     from .api import register_blueprints
     from .api.errors import register_error_handlers
     from .api.jwt_callbacks import register_jwt_callbacks
