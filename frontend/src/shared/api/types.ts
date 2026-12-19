@@ -47,3 +47,38 @@ export interface AuthorRequest {
   created_at: string
   decided_at: string | null
 }
+
+// Celina 3: GET /locations/:id vraca lokaciju sa autorom, ocenama i omiljenima
+export interface PersonSummary {
+  id: number
+  first_name: string
+  last_name: string
+}
+
+export interface RatingSummary {
+  average: number | null
+  count: number
+  mine: number | null
+}
+
+export interface LocationDetails extends Location {
+  author: PersonSummary
+  rating: RatingSummary
+  favorites_count: number
+  is_favorite: boolean
+}
+
+export interface FavoriteState {
+  is_favorite: boolean
+  favorites_count: number
+}
+
+export interface LocationComment {
+  id: number
+  location_id: number
+  title: string
+  text: string
+  image_url: string | null
+  created_at: string
+  user: PersonSummary | null
+}
