@@ -16,6 +16,7 @@ Pre kodiranja svako upise svoje rute ovde. Kad se ruta promeni, promeni se i ovd
 | GET | /health | javno | Stanje Engine-a, baze i Redis-a |
 | GET | /{auth,users,locations,catches,forecast,reports}/ping | javno | Provera da je blueprint registrovan |
 | GET | /uploads/&lt;fajl&gt; | javno | Otpremljena slika |
+| POST | /uploads | prijavljen | Slika (multipart, polje `file`, JPG/PNG/WEBP, do 5 MB); 201 `{url}`, 400 neispravna slika, 413 prevelik fajl |
 
 ## WebSocket dogadjaji
 
@@ -77,3 +78,6 @@ Greske: 400 validacija (`details` po poljima), 401 nije prijavljen, 403 nije aut
 | Metod | Putanja | Uloga | Telo zahteva | Odgovor |
 | --- | --- | --- | --- | --- |
 | GET | /forecast/&lt;location_id&gt; | javno | | |
+
+**Slike (Celina 4):** klijent prvo pošalje sliku na `POST /uploads` i dobije `{"url": "/api/uploads/<ime>"}`.
+Taj `url` se šalje u `image_url` (lokacija, ulov, komentar) ili `profile_image_url` (profil). Na frontendu to radi komponenta `ImageUpload`.
