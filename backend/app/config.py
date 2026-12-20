@@ -9,7 +9,7 @@ load_dotenv()
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret")
 
-    SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL", "mysql+pymysql://drs:drs@localhost:3306/drs")
+    SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL", "mysql+mysqlconnector://drs:drs@localhost:3306/drs")
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     # pool_pre_ping: proveri konekciju pre upotrebe (MySQL gasi neaktivne konekcije)
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 280}
