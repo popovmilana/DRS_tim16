@@ -23,11 +23,22 @@ jobs:
         options: >-
           --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot"
           --health-interval 5s --health-retries 20
+      mysql-test:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: drskt1users
+          MYSQL_USER: drs_test
+          MYSQL_PASSWORD: drs_test_local
+          MYSQL_ROOT_PASSWORD: root
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval 5s --health-retries 20
       redis:
         image: redis:7.4-alpine
     env:
       # U kontejneru se servisi zovu po imenu: mysql i redis
       DATABASE_URL: mysql+mysqlconnector://drs:drs@mysql:3306/drs
+            TEST_USERS_DATABASE_URL: mysql+mysqlconnector://drs_test:drs_test_local@mysql-test:3306/drskt1users
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET_KEY: ci-samo-za-testiranje-dugacak-kljuc-32
     steps:

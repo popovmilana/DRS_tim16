@@ -110,3 +110,88 @@ Na racunaru A dozvoli portove 3306 i 6379 u firewall-u.
 
 - **Procesi (vežba 2):** pozadinski poslovi (imejl, PDF, ocena povoljnosti) idu kroz `multiprocessing.Pool` u `backend/app/infrastructure/workers/pool.py`. Umesto `pool.map` koristi se `pool.apply_async`, metoda iste klase, da slanje imejla ne blokira HTTP zahtev. Rezultat (npr. ocena) se čeka sa `.get(timeout=10)`. Kontekst je `spawn`, da procesi rade isto na Windows-u i u Docker-u.
 - **Baza (vežba 3):** MySQL preko Flask-SQLAlchemy i drajvera `mysql-connector-python`; adresa je `mysql+mysqlconnector://...` u `DATABASE_URL`.
+
+## Slanje imejlova (SMTP)
+
+Za lokalno testiranje koristi se Mailpit,
+dostupan na http://localhost:8025.
+
+Za slanje pravih imejlova preko Gmail-a potrebno je
+uključiti verifikaciju u dva koraka i generisati App password.
+
+U lokalnom fajlu `backend/.env` podesiti:
+
+```ini
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USERNAME=projekat@gmail.com
+SMTP_PASSWORD=APP_PASSWORD
+SMTP_USE_TLS=true
+SMTP_FROM=projekat@gmail.com
+```
+
+Primer adrese treba zameniti stvarnom Gmail adresom,
+a APP_PASSWORD generisanom lozinkom za aplikaciju.
+
+Za pokretanje aplikacije kroz Docker iste promenljive
+podesiti u `.env` fajlu u korenu projekta i ponovo
+kreirati Engine kontejner.
+
+SMTP podaci se ne smeju commitovati na GitHub.
+Slanje imejlova izvršava se u zasebnom procesu
+preko multiprocessing.Pool, tako da ne blokira HTTP zahtev.
+
+## MySQL testovi (Celina 2)
+
+Testovi iz `tests/test_users.py` koriste posebnu MySQL bazu,
+nezavisnu od glavne baze aplikacije.
+
+U MySQL-u napraviti testnu bazu i korisnika:
+
+```sql
+CREATE DATABASE IF NOT EXISTS drskt1users CHARACTER SET utf8mb4;
+CREATE USER IF NOT EXISTS 'drs_test'@'%' IDENTIFIED BY 'drs_test_local';
+GRANT ALL PRIVILEGES ON drskt1users.* TO 'drs_test'@'%';
+```
+
+U `backend/.env` dodati:
+
+```ini
+TEST_USERS_DATABASE_URL=mysql+mysqlconnector://drs_test:drs_test_local@127.0.0.1:3306/drskt1users
+```
+
+Pokretanje testova iz backend foldera:
+
+```bash
+pipenv run pytest -q
+```
+
+Testovi kreiraju i brišu tabele isključivo u posebnoj testnoj bazi.
+Glavna baza drs ne koristi se za ove testove.
+GitHub Actions pokreće poseban MySQL servis za testiranje.
+
+## Brisanje korisnika i autora (Celina 2)
+
+Administrator može trajno obrisati korisnički nalog,
+ali ne može obrisati administratorski nalog.
+
+Brisanjem korisnika brišu se:
+
+- njegovi podaci i zahtevi za ulogu autora;
+- zapisi iz njegovog dnevnika ulova;
+- ocene i komentari koje je ostavio;
+- njegove omiljene lokacije i zapisi o praćenju lokacija.
+
+Ako je obrisani korisnik autor, brišu se i sve njegove
+ribolovne lokacije, zajedno sa svim povezanim ocenama,
+komentarima, omiljenim lokacijama, praćenjima i ulovima,
+uključujući podatke drugih korisnika vezane za te lokacije.
+
+Brisanje se izvršava kaskadno kroz SQLAlchemy relacije
+i MySQL strane ključeve sa ON DELETE CASCADE.
+
+JWT token obrisanog korisnika više nije prihvaćen
+na zaštićenim HTTP rutama (status 401).
+
+Brisanje zapisa iz baze ne podrazumeva automatsko
+brisanje otpremljenih fajlova sa diska.
