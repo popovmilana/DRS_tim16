@@ -82,3 +82,22 @@ export interface LocationComment {
   created_at: string
   user: PersonSummary | null
 }
+
+
+// Celina 4: GET /profile i PATCH /profile vraćaju ceo profil prijavljenog korisnika
+export type Gender = 'muski' | 'zenski' | 'drugo'
+
+export interface UserProfile {
+  id: number
+  first_name: string
+  last_name: string
+  email: string
+  birth_date: string
+  gender: Gender
+  country: string
+  street: string
+  street_number: string
+  role: Role
+  profile_image_url: string | null
+  joined_at: string | null
+}
