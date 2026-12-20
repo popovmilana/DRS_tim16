@@ -12,11 +12,11 @@ flask-cors = "*"
 flask-socketio = "*"
 simple-websocket = "*"
 redis = "*"
-pymysql = "*"
 cryptography = "*"
 python-dotenv = "*"
 requests = "*"
 gunicorn = "*"
+mysql-connector-python = "*"
 
 [dev-packages]
 pytest = "*"
