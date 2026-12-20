@@ -1,5 +1,6 @@
 import smtplib
 import ssl
+import certifi
 from email.message import EmailMessage
 
 from flask import current_app
@@ -21,8 +22,10 @@ def send_email(settings: dict, recipient: str, subject: str, text: str):
     ) as smtp:
 
         if settings["use_tls"]:
-            smtp.starttls(context=ssl.create_default_context())
-
+            context = ssl.create_default_context(
+                cafile=certifi.where()
+            )
+            smtp.starttls(context=context)
         if settings["username"]:
             smtp.login(
                 settings["username"],
