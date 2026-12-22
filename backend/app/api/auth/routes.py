@@ -27,4 +27,4 @@ def login():
 def logout():
     claims = get_jwt()
     AuthService().logout(claims["jti"], claims["exp"])
-    return jsonify({"message": "Uspesna odjava."})
+    return jsonify({"message": "Uspešna odjava."})

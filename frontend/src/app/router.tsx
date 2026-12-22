@@ -13,7 +13,6 @@ import ProfilePage from '../features/profile/ProfilePage'
 import ProtectedRoute from '../shared/auth/ProtectedRoute'
 import Layout from '../shared/components/Layout'
 import Placeholder from '../shared/components/Placeholder'
-import AuthorRequestPage from '../features/users/AuthorRequestPage'
 
 export const router = createBrowserRouter([
   {
@@ -32,7 +31,7 @@ export const router = createBrowserRouter([
       {
         element: <ProtectedRoute />,
         children: [
-          { path: 'profile', element: <ProfilePage /> },               // Celina 2
+          { path: 'profile', element: <ProfilePage /> },               // Celina 4
           { path: 'catches', element: <CatchLogPage /> },              // Celina 1
         ],
       },
@@ -43,7 +42,7 @@ export const router = createBrowserRouter([
         children: [
           {
             path: 'author-request',
-            element: <AuthorRequestPage />,
+            element: <Navigate to="/profile" replace />,
           },
         ],
       },
