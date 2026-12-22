@@ -1,25 +1,28 @@
 ﻿// Celina 3: jedna forma za novu lokaciju (/locations/new) i izmenu (/locations/:id/edit).
+// Raspored po vodiču (odeljak 8): četiri kartice – osnovno, položaj, preporuke, slika i oznake.
 import {
   Alert,
   Autocomplete,
   Box,
   Button,
   Checkbox,
-  CircularProgress,
   FormControlLabel,
   FormGroup,
-  FormHelperText,
   MenuItem,
   Stack,
   TextField,
-  Typography,
 } from '@mui/material'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import api, { errorMessage, fieldErrors } from '../../shared/api/client'
 import type { LocationDetails } from '../../shared/api/types'
 import { useAuth } from '../../shared/auth/useAuth'
+import ImageUpload from '../../shared/components/ImageUpload'
+import PageHeader from '../../shared/components/PageHeader'
+import PageState from '../../shared/components/PageState'
+import SectionCard from '../../shared/components/SectionCard'
 import {
+  COMMON_FISH,
   DIFFICULTIES,
   emptyForm,
   formFromLocation,
@@ -27,11 +30,21 @@ import {
   toPayload,
   validateLocation,
   WATER_TYPES,
+  waterTypeLabel,
+  waterTypeValue,
   type LocationFormValues,
 } from './locationForm'
 
-const COMMON_FISH = ['som', 'saran', 'smudj', 'stuka', 'grgec', 'deverika', 'amur', 'pastrmka', 'klen', 'mrena']
-const twoColumns = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }
+const twoColumns = { display: 'grid', columnGap: 2, rowGap: 1.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }
+// Razmak između redova polja, da oznaka polja ne pređe preko pomoćnog teksta iznad
+const fields = { spacing: 1.5 } as const
+const actions = {
+  display: 'flex',
+  justifyContent: 'flex-end',
+  gap: 1,
+  flexDirection: { xs: 'column-reverse', sm: 'row' },
+  '& .MuiButton-root': { width: { xs: '100%', sm: 'auto' } },
+} as const
 
 export default function LocationFormPage() {
   const { id } = useParams()
@@ -40,21 +53,28 @@ export default function LocationFormPage() {
   const { user } = useAuth()
 
   const [form, setForm] = useState<LocationFormValues>(emptyForm)
+  // Tekst u polju za tip vode („Šljunčara”); u formu ide vrednost za API („sljuncara”)
+  const [waterInput, setWaterInput] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(isEdit)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Izmena: popuni formu postojecom lokacijom
+  // Izmena: popuni formu postojećom lokacijom
   useEffect(() => {
     if (!isEdit) return
     api
       .get<LocationDetails>(`/locations/${id}`)
       .then(({ data }) => {
-        if (data.author_id !== user?.id) setError('Samo autor lokacije moze da je izmeni.')
-        else setForm(formFromLocation(data))
+        if (data.author_id !== user?.id) {
+          setLoadError('Samo autor lokacije može da je izmeni.')
+          return
+        }
+        setForm(formFromLocation(data))
+        setWaterInput(waterTypeLabel(data.water_type))
       })
-      .catch((err) => setError(errorMessage(err)))
+      .catch((err) => setLoadError(errorMessage(err)))
       .finally(() => setLoading(false))
   }, [id, isEdit, user?.id])
 
@@ -67,7 +87,10 @@ export default function LocationFormPage() {
     event.preventDefault()
     const clientErrors = validateLocation(form)
     setErrors(clientErrors)
-    if (Object.keys(clientErrors).length > 0) return
+    if (Object.keys(clientErrors).length > 0) {
+      setError('Proveri označena polja.')
+      return
+    }
 
     setSaving(true)
     setError(null)
@@ -76,110 +99,157 @@ export default function LocationFormPage() {
       const { data } = isEdit
         ? await api.put<LocationDetails>(`/locations/${id}`, payload)
         : await api.post<LocationDetails>('/locations', payload)
-      navigate(`/locations/${data.id}`)
+      navigate(`/locations/${data.id}`, { state: { message: 'Lokacija je sačuvana.' } })
     } catch (err) {
       setError(errorMessage(err))
-      setErrors(fieldErrors(err)) // greske po poljima koje je vratio server
+      setErrors(fieldErrors(err)) // greške po poljima koje je vratio server
     } finally {
       setSaving(false)
     }
   }
 
-  if (loading) return <CircularProgress />
-  if (isEdit && error && form === emptyForm) return <Alert severity="error">{error}</Alert>
+  const title = isEdit ? 'Izmena lokacije' : 'Nova lokacija'
 
-  // Zajednicka podesavanja za svako tekstualno polje
-  const field = (name: keyof LocationFormValues, label: string) => ({
+  if (loading || loadError) {
+    return (
+      <Box sx={{ maxWidth: 760 }}>
+        <PageHeader title={title} />
+        <PageState loading={loading} error={loadError} variant="rows" />
+      </Box>
+    )
+  }
+
+  // Zajednička podešavanja za svako tekstualno polje
+  const field = (name: keyof LocationFormValues, label: string, hint = ' ') => ({
     label,
     value: form[name] as string,
     onChange: (event: { target: { value: string } }) => set(name, event.target.value as never),
     error: Boolean(errors[name]),
-    helperText: errors[name] || ' ',
-    fullWidth: true,
+    helperText: errors[name] || hint,
   })
 
   return (
-    <Box component="form" noValidate onSubmit={handleSubmit} sx={{ maxWidth: 800 }}>
-      <Typography variant="h4" gutterBottom>{isEdit ? 'Izmena lokacije' : 'Nova lokacija'}</Typography>
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+    <Box component="form" noValidate onSubmit={handleSubmit} sx={{ maxWidth: 760 }}>
+      <PageHeader title={title} subtitle="Polja označena zvezdicom su obavezna." />
 
-      <Stack spacing={1}>
-        <TextField {...field('name', 'Naziv lokacije *')} placeholder="npr. Dunav kod Banatske Palanke" />
+      <Stack spacing={3}>
+        {error && <Alert severity="error">{error}</Alert>}
 
-        <Box sx={twoColumns}>
-          <TextField {...field('latitude', 'Geografska sirina (latitude) *')} placeholder="-90 do 90" inputMode="decimal" />
-          <TextField {...field('longitude', 'Geografska duzina (longitude) *')} placeholder="-180 do 180" inputMode="decimal" />
-        </Box>
-
-        <Box sx={twoColumns}>
+        <SectionCard title="Osnovno">
+          <Stack {...fields}>
+          <TextField {...field('name', 'Naziv lokacije')} required placeholder="npr. Dunav kod Banatske Palanke" />
+          <Box sx={twoColumns}>
+            <Autocomplete
+              freeSolo
+              options={WATER_TYPES}
+              getOptionLabel={waterTypeLabel}
+              value={form.water_type}
+              inputValue={waterInput}
+              onInputChange={(_, text) => {
+                setWaterInput(text)
+                set('water_type', waterTypeValue(text))
+              }}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Tip vode"
+                  required
+                  error={Boolean(errors.water_type)}
+                  helperText={errors.water_type || 'Izaberi ili upiši.'}
+                />
+              )}
+            />
+            <TextField {...field('difficulty', 'Težina ribolova')} required select>
+              {DIFFICULTIES.map((item) => (
+                <MenuItem key={item.value} value={item.value}>
+                  {item.label}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Box>
           <Autocomplete
+            multiple
             freeSolo
-            options={WATER_TYPES}
-            value={form.water_type}
-            onInputChange={(_, value) => set('water_type', value)}
+            options={COMMON_FISH}
+            value={form.target_fish}
+            onChange={(_, value) =>
+              set('target_fish', [...new Set(value.map((fish) => fish.trim().toLowerCase()).filter(Boolean))])
+            }
             renderInput={(params) => (
-              <TextField {...params} label="Tip vode *" error={Boolean(errors.water_type)} helperText={errors.water_type || ' '} />
+              <TextField
+                {...params}
+                label="Ciljna riba"
+                required
+                error={Boolean(errors.target_fish)}
+                helperText={errors.target_fish || 'Izaberi ili upiši, pa pritisni Enter.'}
+              />
             )}
           />
-          <TextField {...field('difficulty', 'Tezina ribolova *')} select>
-            {DIFFICULTIES.map((item) => <MenuItem key={item.value} value={item.value}>{item.label}</MenuItem>)}
-          </TextField>
-        </Box>
+          </Stack>
+        </SectionCard>
 
-        <Autocomplete
-          multiple
-          freeSolo
-          options={COMMON_FISH}
-          value={form.target_fish}
-          onChange={(_, value) => set('target_fish', [...new Set(value.map((fish) => fish.trim().toLowerCase()).filter(Boolean))])}
-          renderInput={(params) => (
+        <SectionCard title="Položaj" subtitle="Stvarni položaj lokacije; koristi se i za vremensku prognozu.">
+          <Box sx={twoColumns}>
             <TextField
-              {...params}
-              label="Ciljna riba *"
-              placeholder="izaberi ili upisi pa Enter"
-              error={Boolean(errors.target_fish)}
-              helperText={errors.target_fish || ' '}
+              {...field('latitude', 'Geografska širina', 'Od −90 do 90, npr. 44.8217')}
+              required
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
             />
-          )}
-        />
+            <TextField
+              {...field('longitude', 'Geografska dužina', 'Od −180 do 180, npr. 21.3389')}
+              required
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+            />
+          </Box>
+        </SectionCard>
 
-        <Box sx={twoColumns}>
-          <TextField {...field('season', 'Preporucena sezona')} placeholder="npr. prolece i jesen" />
-          <TextField {...field('time_of_day', 'Preporuceno doba dana')} placeholder="npr. rano jutro" />
-          <TextField {...field('trip_duration', 'Preporuceno trajanje izleta')} placeholder="npr. ceo dan" />
-          <TextField {...field('recommended_anglers', 'Preporuceni broj ribolovaca')} type="number" />
-        </Box>
+        <SectionCard title="Preporuke">
+          <Stack {...fields}>
+          <Box sx={twoColumns}>
+            <TextField {...field('season', 'Sezona')} placeholder="npr. proleće i jesen" />
+            <TextField {...field('time_of_day', 'Doba dana')} placeholder="npr. rano jutro" />
+            <TextField {...field('trip_duration', 'Trajanje izleta')} placeholder="npr. ceo dan" />
+            <TextField {...field('recommended_anglers', 'Broj ribolovaca')} type="number" />
+          </Box>
+          <TextField {...field('equipment', 'Oprema i mamci')} multiline minRows={2} />
+          <TextField {...field('technique', 'Koraci i tehnika ribolova')} multiline minRows={3} />
+          </Stack>
+        </SectionCard>
 
-        <TextField {...field('equipment', 'Oprema i mamci')} multiline minRows={2} />
-        <TextField {...field('technique', 'Koraci / tehnika ribolova')} multiline minRows={3} />
-        {/* Kad Celina 4 zavrsi zajednicki upload, ovde ide komponenta za izbor slike */}
-        <TextField {...field('image_url', 'Slika lokacije (URL)')} placeholder="https://..." />
+        <SectionCard title="Slika i oznake">
+          <Stack spacing={3}>
+            <ImageUpload
+              label="Slika lokacije (opciono)"
+              value={form.image_url || null}
+              onChange={(url) => set('image_url', url ?? '')}
+              error={errors.image_url}
+              disabled={saving}
+            />
+            <FormGroup row>
+              {TAGS.map((tag) => (
+                <FormControlLabel
+                  key={tag.key}
+                  label={tag.label}
+                  control={
+                    <Checkbox
+                      checked={form.tags[tag.key]}
+                      onChange={(event) => set('tags', { ...form.tags, [tag.key]: event.target.checked })}
+                    />
+                  }
+                />
+              ))}
+            </FormGroup>
+          </Stack>
+        </SectionCard>
 
-        <div>
-          <Typography variant="subtitle2">Dodatne oznake</Typography>
-          <FormGroup row>
-            {TAGS.map((tag) => (
-              <FormControlLabel
-                key={tag.key}
-                label={tag.label}
-                control={
-                  <Checkbox
-                    checked={form.tags[tag.key]}
-                    onChange={(event) => set('tags', { ...form.tags, [tag.key]: event.target.checked })}
-                  />
-                }
-              />
-            ))}
-          </FormGroup>
-          <FormHelperText>* obavezna polja</FormHelperText>
-        </div>
-
-        <Stack direction="row" spacing={2} sx={{ pt: 2 }}>
-          <Button type="submit" variant="contained" disabled={saving}>
-            {saving ? 'Cuvam...' : isEdit ? 'Sacuvaj izmene' : 'Objavi lokaciju'}
+        <Box sx={actions}>
+          <Button onClick={() => navigate(-1)} disabled={saving}>
+            Odustani
           </Button>
-          <Button onClick={() => navigate(-1)} disabled={saving}>Odustani</Button>
-        </Stack>
+          <Button type="submit" variant="contained" disabled={saving}>
+            {saving ? 'Čuvanje…' : isEdit ? 'Sačuvaj izmene' : 'Objavi lokaciju'}
+          </Button>
+        </Box>
       </Stack>
     </Box>
   )

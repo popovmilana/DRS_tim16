@@ -71,7 +71,7 @@ def clean_location(data: Any) -> Dict[str, Any]:
     for field, limit in TEXT_LIMITS.items():
         text = _optional_text(data.get(field))
         if text and len(text) > limit:
-            errors[field] = f"Najvise {limit} karaktera."
+            errors[field] = f"Najviše {limit} karaktera."
         clean[field] = text
     clean["equipment"] = _optional_text(data.get("equipment"))
     clean["technique"] = _optional_text(data.get("technique"))
@@ -86,7 +86,7 @@ def clean_location(data: Any) -> Dict[str, Any]:
         if number is None:
             errors[field] = "Mora biti broj."
         elif not -limit <= number <= limit:
-            errors[field] = f"Mora biti izmedju -{limit} i {limit}."
+            errors[field] = f"Mora biti između -{limit} i {limit}."
         clean[field] = number
 
     # Ciljna riba: bar jedna vrsta
@@ -97,7 +97,7 @@ def clean_location(data: Any) -> Dict[str, Any]:
     # Tezina: samo vrednosti iz enum-a
     difficulty = data.get("difficulty")
     if "difficulty" not in errors and difficulty not in values(Difficulty):
-        errors["difficulty"] = "Izaberi: " + ", ".join(values(Difficulty)) + "."
+        errors["difficulty"] = "Izaberi početnik, srednji ili napredni."
     clean["difficulty"] = difficulty
 
     # Preporuceni broj ribolovaca: opciono, ceo broj od 1 do 100
@@ -136,11 +136,11 @@ def clean_comment(data: Any) -> Dict[str, Any]:
     text = _optional_text(data.get("text"))
     image_url = _optional_text(data.get("image_url"))
     if title and len(title) > 128:
-        errors["title"] = "Najvise 128 karaktera."
+        errors["title"] = "Najviše 128 karaktera."
     if text and len(text) > 2000:
-        errors["text"] = "Najvise 2000 karaktera."
+        errors["text"] = "Najviše 2000 karaktera."
     if image_url and len(image_url) > 512:
-        errors["image_url"] = "Najvise 512 karaktera."
+        errors["image_url"] = "Najviše 512 karaktera."
     if errors:
         raise ValidationError("Proveri unete podatke.", errors)
     return {"title": title, "text": text, "image_url": image_url}

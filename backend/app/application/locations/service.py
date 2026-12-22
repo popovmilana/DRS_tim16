@@ -32,8 +32,21 @@ class LocationService:
 
     # ---------- Lokacije (CRUD) ----------
 
-    def list_locations(self) -> List[Dict[str, Any]]:
-        return [location.to_dict() for location in self.repository.list_newest()]
+    def list_locations(self, user_id: Optional[int] = None) -> List[Dict[str, Any]]:
+        """Sve lokacije, najnovije prve, sa autorom i prosecnom ocenom za karticu u listi.
+        Prijavljen korisnik dobija i is_favorite za svaku lokaciju."""
+        stats = self.ratings.stats_by_location()
+        favorite_ids = self.favorites.location_ids_for_user(user_id) if user_id else set()
+
+        result = []
+        for location in self.repository.list_newest():
+            average, count = stats.get(location.id, (None, 0))
+            item = location.to_dict()
+            item["author"] = self._author(location)
+            item["rating"] = {"average": average, "count": count}
+            item["is_favorite"] = location.id in favorite_ids
+            result.append(item)
+        return result
 
     def get_location(self, location_id: int, user_id: Optional[int] = None) -> Dict[str, Any]:
         """Jedna lokacija + autor, ocene i omiljeni. user_id je None za neprijavljenog."""
@@ -42,11 +55,7 @@ class LocationService:
         my_rating = self.ratings.find(user_id, location_id) if user_id else None
 
         result = location.to_dict()
-        result["author"] = {
-            "id": location.author.id,
-            "first_name": location.author.first_name,
-            "last_name": location.author.last_name,
-        }
+        result["author"] = self._author(location)
         result["rating"] = {
             "average": average,
             "count": count,
@@ -84,7 +93,7 @@ class LocationService:
         value = clean_rating(data)
         location = self._get_or_404(location_id)
         if location.author_id == user_id:
-            raise ForbiddenError("Ne mozes oceniti sopstvenu lokaciju.")
+            raise ForbiddenError("Ne možeš oceniti sopstvenu lokaciju.")
 
         rating = self.ratings.find(user_id, location_id)
         if rating:
@@ -130,6 +139,14 @@ class LocationService:
 
     # ---------- Pomocne ----------
 
+    @staticmethod
+    def _author(location: Location) -> Dict[str, Any]:
+        return {
+            "id": location.author.id,
+            "first_name": location.author.first_name,
+            "last_name": location.author.last_name,
+        }
+
     def _get_or_404(self, location_id: int) -> Location:
         location = self.repository.get(location_id)
         if location is None:
@@ -140,7 +157,7 @@ class LocationService:
         """Lokacija koju sme da menja/brise samo korisnik koji ju je objavio."""
         location = self._get_or_404(location_id)
         if location.author_id != user_id:
-            raise ForbiddenError("Samo autor lokacije moze da je izmeni ili obrise.")
+            raise ForbiddenError("Samo autor lokacije može da je izmeni ili obriše.")
         return location
 
     def _favorite_state(self, user_id: int, location_id: int) -> Dict[str, Any]:

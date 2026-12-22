@@ -1,23 +1,32 @@
 // Celina 3: stanje forme za lokaciju i validacija na klijentu.
 // Pravila su ista kao na serveru (backend/app/domain/location_validators.py),
-// da korisnik gresku vidi odmah, a server je ipak uvek proveri ponovo.
+// da korisnik grešku vidi odmah, a server je ipak uvek proveri ponovo.
 import type { Location } from '../../shared/api/types'
+import { difficultyLabels, label, tagLabels, waterTypeLabels } from '../../shared/format'
 
+// Vrednosti koje idu u API ostaju bez kvačica; za prikaz se koriste nazivi iz shared/format.ts
 export const WATER_TYPES = ['reka', 'jezero', 'kanal', 'more', 'sljuncara', 'bara', 'akumulacija']
-export const DIFFICULTIES = [
-  { value: 'pocetnik', label: 'Pocetnik' },
-  { value: 'srednji', label: 'Srednji' },
-  { value: 'napredni', label: 'Napredni' },
-] as const
-export const TAGS = [
-  { key: 'night_fishing', label: 'Nocni ribolov' },
-  { key: 'is_free', label: 'Besplatno' },
-  { key: 'kid_friendly', label: 'Pogodno za decu' },
-  { key: 'permit_required', label: 'Potrebna dozvola' },
-] as const
+export const DIFFICULTIES = (['pocetnik', 'srednji', 'napredni'] as const).map((value) => ({
+  value,
+  label: difficultyLabels[value],
+}))
+export const TAGS = (Object.keys(tagLabels) as (keyof typeof tagLabels)[]).map((key) => ({
+  key,
+  label: tagLabels[key],
+}))
+// Ribe se čuvaju onako kako su upisane (slobodan tekst), pa mogu da imaju kvačice
+export const COMMON_FISH = ['som', 'šaran', 'smuđ', 'štuka', 'grgeč', 'deverika', 'amur', 'pastrmka', 'klen', 'mrena']
 
-export type TagKey = (typeof TAGS)[number]['key']
+export type TagKey = keyof typeof tagLabels
 export type Difficulty = Location['difficulty']
+
+// Naziv tipa vode za prikaz („Šljunčara”) i nazad u vrednost za API („sljuncara”)
+export const waterTypeLabel = (value: string) => label(waterTypeLabels, value)
+export function waterTypeValue(text: string): string {
+  const typed = text.trim().toLowerCase()
+  const known = WATER_TYPES.find((value) => waterTypeLabels[value].toLowerCase() === typed)
+  return known ?? typed
+}
 
 // Polja forme su tekst (tako ih daje TextField); u brojeve se pretvaraju tek pri slanju.
 export interface LocationFormValues {
@@ -84,7 +93,7 @@ export function validateLocation(form: LocationFormValues): Record<string, strin
   const required = 'Obavezno polje.'
 
   if (!form.name.trim()) errors.name = required
-  else if (form.name.trim().length > 128) errors.name = 'Najvise 128 karaktera.'
+  else if (form.name.trim().length > 128) errors.name = 'Najviše 128 karaktera.'
 
   const coordinates = [
     ['latitude', 90],
@@ -94,11 +103,11 @@ export function validateLocation(form: LocationFormValues): Record<string, strin
     const number = toNumber(form[field])
     if (!form[field].trim()) errors[field] = required
     else if (number === null) errors[field] = 'Mora biti broj.'
-    else if (number < -limit || number > limit) errors[field] = `Mora biti izmedju -${limit} i ${limit}.`
+    else if (number < -limit || number > limit) errors[field] = `Mora biti između −${limit} i ${limit}.`
   }
 
   if (!form.water_type.trim()) errors.water_type = required
-  else if (form.water_type.trim().length > 32) errors.water_type = 'Najvise 32 karaktera.'
+  else if (form.water_type.trim().length > 32) errors.water_type = 'Najviše 32 karaktera.'
   if (form.target_fish.length === 0) errors.target_fish = 'Unesi bar jednu vrstu ribe.'
   if (!form.difficulty) errors.difficulty = required
 
@@ -111,7 +120,7 @@ export function validateLocation(form: LocationFormValues): Record<string, strin
 
   const limits = { season: 64, time_of_day: 64, trip_duration: 64, image_url: 512 } as const
   for (const [field, limit] of Object.entries(limits) as [keyof typeof limits, number][]) {
-    if (form[field].trim().length > limit) errors[field] = `Najvise ${limit} karaktera.`
+    if (form[field].trim().length > limit) errors[field] = `Najviše ${limit} karaktera.`
   }
   return errors
 }

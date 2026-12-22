@@ -38,7 +38,7 @@ def ping():
 
 @bp.get("")
 def list_locations():
-    return jsonify(LocationService().list_locations())
+    return jsonify(LocationService().list_locations(_optional_user_id()))
 
 
 @bp.get("/<int:location_id>")

@@ -68,6 +68,13 @@ export interface LocationDetails extends Location {
   is_favorite: boolean
 }
 
+// Celina 3: GET /locations vraća za svaku lokaciju i autora, ocenu i da li je u omiljenima
+export interface LocationSummary extends Location {
+  author: PersonSummary
+  rating: { average: number | null; count: number }
+  is_favorite: boolean
+}
+
 export interface FavoriteState {
   is_favorite: boolean
   favorites_count: number

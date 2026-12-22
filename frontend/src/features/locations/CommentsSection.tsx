@@ -1,35 +1,57 @@
 // Celina 3: komentari na lokaciji (naslov, tekst, opciona slika).
-import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material'
-import { useEffect, useState, type FormEvent } from 'react'
+import { Alert, Box, Button, Divider, Snackbar, Stack, TextField, Typography } from '@mui/material'
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import api, { errorMessage, fieldErrors } from '../../shared/api/client'
 import type { LocationComment } from '../../shared/api/types'
 import { useAuth } from '../../shared/auth/useAuth'
+import ImageUpload from '../../shared/components/ImageUpload'
+import PageState from '../../shared/components/PageState'
+import PersonRow from '../../shared/components/PersonRow'
+import SectionCard from '../../shared/components/SectionCard'
+import { formatDateTime } from '../../shared/format'
 
 const empty = { title: '', text: '', image_url: '' }
+const deletedUser = { first_name: 'Obrisan', last_name: 'korisnik' }
+
+function validate(form: typeof empty): Record<string, string> {
+  const errors: Record<string, string> = {}
+  if (!form.title.trim()) errors.title = 'Obavezno polje.'
+  else if (form.title.trim().length > 128) errors.title = 'Najviše 128 karaktera.'
+  if (!form.text.trim()) errors.text = 'Obavezno polje.'
+  else if (form.text.trim().length > 2000) errors.text = 'Najviše 2000 karaktera.'
+  return errors
+}
 
 export default function CommentsSection({ locationId }: { locationId: number }) {
   const { isAuthenticated } = useAuth()
-  const [comments, setComments] = useState<LocationComment[]>([])
+  const [comments, setComments] = useState<LocationComment[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [form, setForm] = useState(empty)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [success, setSuccess] = useState('')
 
-  useEffect(() => {
-    api
+  const fetchComments = useCallback(() => {
+    return api
       .get<LocationComment[]>(`/locations/${locationId}/comments`)
       .then(({ data }) => setComments(data))
-      .catch((err) => setError(errorMessage(err)))
+      .catch((err) => setLoadError(errorMessage(err)))
   }, [locationId])
+
+  useEffect(() => {
+    void fetchComments()
+  }, [fetchComments])
+
+  function retry() {
+    setLoadError(null)
+    void fetchComments()
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    const clientErrors: Record<string, string> = {}
-    if (!form.title.trim()) clientErrors.title = 'Obavezno polje.'
-    else if (form.title.trim().length > 128) clientErrors.title = 'Najvise 128 karaktera.'
-    if (!form.text.trim()) clientErrors.text = 'Obavezno polje.'
-    else if (form.text.trim().length > 2000) clientErrors.text = 'Najvise 2000 karaktera.'
+    const clientErrors = validate(form)
     setErrors(clientErrors)
     if (Object.keys(clientErrors).length > 0) return
 
@@ -39,10 +61,11 @@ export default function CommentsSection({ locationId }: { locationId: number }) 
       const { data } = await api.post<LocationComment>(`/locations/${locationId}/comments`, {
         title: form.title.trim(),
         text: form.text.trim(),
-        image_url: form.image_url.trim() || null,
+        image_url: form.image_url || null,
       })
-      setComments((current) => [data, ...current])
+      setComments((current) => [data, ...(current ?? [])])
       setForm(empty)
+      setSuccess('Komentar je objavljen.')
     } catch (err) {
       setError(errorMessage(err))
       setErrors(fieldErrors(err))
@@ -51,7 +74,7 @@ export default function CommentsSection({ locationId }: { locationId: number }) 
     }
   }
 
-  const field = (name: keyof typeof empty, label: string) => ({
+  const field = (name: 'title' | 'text', label: string) => ({
     label,
     value: form[name],
     onChange: (event: { target: { value: string } }) => {
@@ -60,48 +83,80 @@ export default function CommentsSection({ locationId }: { locationId: number }) 
     },
     error: Boolean(errors[name]),
     helperText: errors[name] || ' ',
-    fullWidth: true,
-    size: 'small' as const,
+    required: true,
   })
 
+  const count = comments?.length ?? 0
+  const subtitle = comments === null ? undefined : count === 0 ? 'Još nema komentara.' : `Ukupno: ${count}`
+
   return (
-    <Stack spacing={2}>
-      <Typography variant="h5">Komentari ({comments.length})</Typography>
-      {error && <Alert severity="error">{error}</Alert>}
-
-      {isAuthenticated ? (
-        <Box component="form" noValidate onSubmit={handleSubmit}>
-          <TextField {...field('title', 'Naslov *')} />
-          <TextField {...field('text', 'Tekst *')} multiline minRows={3} />
-          {/* Kad Celina 4 zavrsi zajednicki upload, ovde ide izbor slike */}
-          <TextField {...field('image_url', 'Slika ulova (URL, opciono)')} />
-          <Button type="submit" variant="contained" disabled={saving}>
-            {saving ? 'Saljem...' : 'Ostavi komentar'}
-          </Button>
-        </Box>
-      ) : (
-        <Typography color="text.secondary">
-          <Link to="/login">Prijavi se</Link> da ostavis komentar.
-        </Typography>
-      )}
-
-      {comments.length === 0 && <Typography color="text.secondary">Jos nema komentara.</Typography>}
-      {comments.map((comment) => (
-        <Card key={comment.id} variant="outlined">
-          <CardContent>
-            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{comment.title}</Typography>
-            <Typography variant="body2" color="text.secondary" gutterBottom>
-              {comment.user ? `${comment.user.first_name} ${comment.user.last_name}` : 'Obrisan korisnik'}
-              {' · '}
-              {new Date(comment.created_at).toLocaleString('sr-RS')}
-            </Typography>
-            <Typography sx={{ whiteSpace: 'pre-line' }}>{comment.text}</Typography>
-            {comment.image_url && (
-              <Box component="img" src={comment.image_url} alt={comment.title} sx={{ mt: 1, maxWidth: '100%', maxHeight: 240, borderRadius: 1 }} />
+    <SectionCard title="Komentari" subtitle={subtitle}>
+      <Stack spacing={3}>
+        {isAuthenticated ? (
+          <Box component="form" noValidate onSubmit={handleSubmit}>
+            {error && (
+              <Alert severity="error" sx={{ mb: 2 }}>
+                {error}
+              </Alert>
             )}
-          </CardContent>
-        </Card>
-      ))}
-    </Stack>
+            <Stack spacing={1.5}>
+              <TextField {...field('title', 'Naslov')} />
+              <TextField {...field('text', 'Tekst')} multiline minRows={3} />
+            </Stack>
+            <ImageUpload
+              label="Slika (opciono)"
+              value={form.image_url || null}
+              onChange={(url) => setForm({ ...form, image_url: url ?? '' })}
+              error={errors.image_url}
+              disabled={saving}
+            />
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 2 }}>
+              <Button type="submit" variant="contained" disabled={saving} sx={{ width: { xs: '100%', sm: 'auto' } }}>
+                {saving ? 'Objavljivanje…' : 'Objavi komentar'}
+              </Button>
+            </Box>
+          </Box>
+        ) : (
+          <Typography color="text.secondary">
+            <Box component={Link} to="/login" sx={{ color: 'primary.main', fontWeight: 600, textDecoration: 'none' }}>
+              Prijavi se
+            </Box>{' '}
+            da ostaviš komentar.
+          </Typography>
+        )}
+
+        <PageState loading={comments === null && !loadError} error={loadError} onRetry={retry} variant="rows">
+          {comments?.map((comment, index) => (
+            <Fragment key={comment.id}>
+              {(index > 0 || isAuthenticated) && <Divider />}
+              <Box>
+                <PersonRow person={comment.user ?? deletedUser} secondary={formatDateTime(comment.created_at)} />
+                <Typography sx={{ fontWeight: 600, mt: 1 }}>{comment.title}</Typography>
+                <Typography sx={{ whiteSpace: 'pre-line' }}>{comment.text}</Typography>
+                {comment.image_url && (
+                  <Box
+                    component="img"
+                    src={comment.image_url}
+                    alt={comment.title}
+                    sx={{ display: 'block', mt: 1.5, maxWidth: '100%', maxHeight: 280, borderRadius: '12px' }}
+                  />
+                )}
+              </Box>
+            </Fragment>
+          ))}
+        </PageState>
+      </Stack>
+
+      <Snackbar
+        open={Boolean(success)}
+        autoHideDuration={4000}
+        onClose={() => setSuccess('')}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert severity="success" variant="filled" onClose={() => setSuccess('')} sx={{ width: '100%' }}>
+          {success}
+        </Alert>
+      </Snackbar>
+    </SectionCard>
   )
 }
