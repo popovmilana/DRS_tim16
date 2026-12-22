@@ -16,6 +16,7 @@ Pre kodiranja svako upise svoje rute ovde. Kad se ruta promeni, promeni se i ovd
 | GET | /health | javno | Stanje Engine-a, baze i Redis-a |
 | GET | /{auth,users,locations,catches,forecast,reports}/ping | javno | Provera da je blueprint registrovan |
 | GET | /uploads/&lt;fajl&gt; | javno | Otpremljena slika |
+| POST | /uploads | prijavljen | Slika (multipart, polje `file`, JPG/PNG/WEBP, do 5 MB); 201 `{url}`, 400 neispravna slika, 413 prevelik fajl |
 
 ## WebSocket dogadjaji
 
@@ -72,8 +73,15 @@ Pravila za registraciju: sva polja su obavezna, lozinka ima bar 8 znakova, `birt
 
 Greske: 400 validacija (`details` po poljima), 401 nije prijavljen, 403 nije autor / tudja lokacija / ocena sopstvene, 404 lokacija ne postoji.
 
-## Celina 4 – Prognoza
+## Celina 4 – Prognoza, profil i slike
 
 | Metod | Putanja | Uloga | Telo zahteva | Odgovor |
 | --- | --- | --- | --- | --- |
 | GET | /forecast/&lt;location_id&gt; | javno | | |
+| GET | /profile | prijavljen | | UserProfile (User.to_dict()) |
+| PATCH | /profile | prijavljen | bilo koja od: `first_name, last_name, email, birth_date, gender, country, street, street_number, profile_image_url` | UserProfile; 400 neispravni podaci; 409 imejl zauzet |
+| PUT | /profile/password | prijavljen | `{current_password, new_password}` | 200 `{message}`; 400 pogrešna trenutna ili prekratka nova lozinka |
+
+**Slike (Celina 4):** klijent prvo pošalje sliku na `POST /uploads` i dobije `{"url": "/api/uploads/<ime>"}`.
+Taj `url` se šalje u `image_url` (lokacija, ulov, komentar) ili `profile_image_url` (profil). Na frontendu to radi komponenta `ImageUpload`.
+

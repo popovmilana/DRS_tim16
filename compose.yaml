@@ -49,7 +49,7 @@ services:
     build: ./backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@db:3306/${MYSQL_DATABASE}
+      DATABASE_URL: mysql+mysqlconnector://${MYSQL_USER}:${MYSQL_PASSWORD}@db:3306/${MYSQL_DATABASE}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Postavi JWT_SECRET_KEY u .env}
       CLIENT_URL: ${CLIENT_URL:-http://localhost:8080}

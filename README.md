@@ -105,3 +105,8 @@ docker compose -f compose.app.yaml up -d --build
 ```
 
 Na racunaru A dozvoli portove 3306 i 6379 u firewall-u.
+
+## Procesi i baza (kao na vežbama)
+
+- **Procesi (vežba 2):** pozadinski poslovi (imejl, PDF, ocena povoljnosti) idu kroz `multiprocessing.Pool` u `backend/app/infrastructure/workers/pool.py`. Umesto `pool.map` koristi se `pool.apply_async`, metoda iste klase, da slanje imejla ne blokira HTTP zahtev. Rezultat (npr. ocena) se čeka sa `.get(timeout=10)`. Kontekst je `spawn`, da procesi rade isto na Windows-u i u Docker-u.
+- **Baza (vežba 3):** MySQL preko Flask-SQLAlchemy i drajvera `mysql-connector-python`; adresa je `mysql+mysqlconnector://...` u `DATABASE_URL`.
