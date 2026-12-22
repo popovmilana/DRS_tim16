@@ -16,6 +16,7 @@ import {
 import { alpha, type SxProps, type Theme } from '@mui/material/styles'
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
+import api from '../api/client'
 import { useAuth } from '../auth/useAuth'
 
 interface NavItem {
@@ -50,9 +51,15 @@ export default function Layout() {
     },
   }
 
-  function logout() {
+  async function logout() {
     setDrawerOpen(false)
-    clearSession()
+    try {
+      await api.post('/auth/logout')
+    } catch {
+      // Token je već nevažeći ili server ne radi: u pregledaču se svejedno odjavljujemo
+    } finally {
+      clearSession()
+    }
   }
 
   return (
@@ -80,7 +87,7 @@ export default function Layout() {
                 </Button>
               ))}
               {isAuthenticated && (
-                <Button color="inherit" onClick={logout}>
+                <Button color="inherit" onClick={() => void logout()}>
                   Odjava
                 </Button>
               )}
@@ -117,7 +124,7 @@ export default function Layout() {
             <>
               <Divider />
               <List>
-                <ListItemButton onClick={logout}>
+                <ListItemButton onClick={() => void logout()}>
                   <ListItemText primary="Odjava" />
                 </ListItemButton>
               </List>
