@@ -17,6 +17,7 @@ python-dotenv = "*"
 requests = "*"
 gunicorn = "*"
 mysql-connector-python = "*"
+certifi = "*"
 
 [dev-packages]
 pytest = "*"

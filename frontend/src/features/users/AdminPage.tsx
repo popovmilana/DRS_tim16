@@ -1,44 +1,68 @@
 ﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Alert, Box, Button, Chip, CircularProgress, Dialog,
-  DialogActions, DialogContent, DialogTitle, Paper, Stack,
-  Table, TableBody, TableCell, TableContainer, TableHead,
-  TableRow, TextField, Typography,
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Snackbar,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
 } from '@mui/material'
 import { io } from 'socket.io-client'
-import api, { errorMessage, tokenStore } from '../../shared/api/client'
+import api, {
+  errorMessage,
+  fieldErrors,
+  tokenStore,
+} from '../../shared/api/client'
 import type {
-  AdminUser, AuthorRequest, RequestStatus,
+  AdminUser,
+  AuthorRequest,
+  Location,
 } from '../../shared/api/types'
+import PageHeader from '../../shared/components/PageHeader'
+import SectionCard from '../../shared/components/SectionCard'
+import PageState from '../../shared/components/PageState'
+import PersonRow from '../../shared/components/PersonRow'
+import StatusChip from '../../shared/components/StatusChip'
+import ConfirmDialog from '../../shared/components/ConfirmDialog'
+import {
+  formatDate,
+  label,
+  roleLabels,
+} from '../../shared/format'
+import { tokens as themeTokens } from '../../app/theme'
 
 type Action =
   | { kind: 'approve' | 'reject'; item: AuthorRequest }
   | { kind: 'delete'; user: AdminUser }
 
-const statusLabels: Record<RequestStatus, string> = {
-  na_cekanju: 'Na čekanju',
-  odobren: 'Odobren',
-  odbijen: 'Odbijen',
-}
-
-function formatDate(value: string | null) {
-  if (!value) return '—'
-  const date = new Date(value.endsWith('Z') ? value : `${value}Z`)
-  return date.toLocaleString('sr-Latn-RS')
-}
-
 export default function AdminPage() {
   const [users, setUsers] = useState<AdminUser[]>([])
   const [requests, setRequests] = useState<AuthorRequest[]>([])
+  const [locationCount, setLocationCount] = useState(0)
+
   const [loading, setLoading] = useState(true)
   const [live, setLive] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [liveNotice, setLiveNotice] = useState(false)
 
   const [action, setAction] = useState<Action | null>(null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
+  const [reasonError, setReasonError] = useState('')
 
   const reasonLength = Array.from(reason.trim()).length
 
@@ -49,15 +73,21 @@ export default function AdminPage() {
     const id = ++loadId.current
 
     try {
-      const [usersResponse, requestsResponse] = await Promise.all([
+      const [
+        usersResponse,
+        requestsResponse,
+        locationsResponse,
+      ] = await Promise.all([
         api.get<AdminUser[]>('/users'),
         api.get<AuthorRequest[]>('/users/author-requests'),
+        api.get<Location[]>('/locations'),
       ])
 
       if (id !== loadId.current) return
 
       setUsers(usersResponse.data)
       setRequests(requestsResponse.data)
+      setLocationCount(locationsResponse.data.length)
       setError('')
     } catch (err) {
       if (id === loadId.current) {
@@ -94,7 +124,7 @@ export default function AdminPage() {
     socket?.on('connect_error', () => setLive(false))
 
     socket?.on('author_request:new', () => {
-      setNotice('Stigao je novi zahtev za ulogu autora.')
+      setLiveNotice(true)
       void refresh()
     })
 
@@ -108,6 +138,7 @@ export default function AdminPage() {
 
   function openAction(value: Action) {
     setReason('')
+    setReasonError('')
     setActionError('')
     setAction(value)
   }
@@ -115,6 +146,7 @@ export default function AdminPage() {
   function closeAction() {
     setAction(null)
     setReason('')
+    setReasonError('')
     setActionError('')
   }
 
@@ -122,32 +154,39 @@ export default function AdminPage() {
     if (!action || busy) return
 
     if (action.kind === 'reject' && !reason.trim()) {
-      setActionError('Razlog odbijanja je obavezan.')
+      setReasonError('Razlog odbijanja je obavezan.')
       return
     }
 
     if (action.kind === 'reject' && reasonLength > 1000) {
-      setActionError('Razlog može imati najviše 1000 karaktera.')
+      setReasonError('Razlog može imati najviše 1000 karaktera.')
       return
     }
 
     setBusy(true)
     setActionError('')
+    setReasonError('')
 
     try {
       if (action.kind === 'delete') {
         await api.delete(`/users/${action.user.id}`)
+
         setNotice('Korisnik je uspešno obrisan.')
       } else {
-        await api.patch(`/users/author-requests/${action.item.id}`, {
-          status: action.kind === 'approve'
-            ? 'odobren'
-            : 'odbijen',
+        await api.patch(
+          `/users/author-requests/${action.item.id}`,
+          {
+            status:
+              action.kind === 'approve'
+                ? 'odobren'
+                : 'odbijen',
 
-          rejection_reason: action.kind === 'reject'
-            ? reason.trim()
-            : null,
-        })
+            rejection_reason:
+              action.kind === 'reject'
+                ? reason.trim()
+                : null,
+          },
+        )
 
         setNotice(
           action.kind === 'approve'
@@ -160,316 +199,416 @@ export default function AdminPage() {
       await refresh()
     } catch (err) {
       setActionError(errorMessage(err))
+      setReasonError(
+        fieldErrors(err).rejection_reason ?? '',
+      )
     } finally {
       setBusy(false)
     }
   }
 
+  const authors = users.filter(
+    (user) => user.role === 'autor',
+  ).length
+
+  const fishermen = users.filter(
+    (user) => user.role === 'ribolovac',
+  ).length
+
   const pending = requests.filter(
     (item) => item.status === 'na_cekanju',
   ).length
 
+  const deleting = action?.kind === 'delete'
+  const approving = action?.kind === 'approve'
+
   return (
-    <Stack spacing={4}>
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        sx={{
-          justifyContent: 'space-between',
-          alignItems: { xs: 'flex-start', sm: 'center' },
-        }}
-        spacing={2}
-      >
-        <Typography variant="h4">
-          Administracija
-        </Typography>
-
-        <Stack
-          direction="row"
-          spacing={1}
-          sx={{ alignItems: 'center' }}
-        >
-          <Chip
-            label={live ? 'Povezano uživo' : 'Veza uživo nije dostupna'}
-            color={live ? 'success' : 'default'}
-            size="small"
-          />
-
+    <>
+      <PageHeader
+        title="Administracija"
+        subtitle={
+          live
+            ? 'Povezano uživo'
+            : 'Veza uživo nije dostupna'
+        }
+        action={
           <Button
             variant="outlined"
-            disabled={loading}
+            disabled={loading || busy}
             onClick={() => void refresh()}
           >
             Osveži
           </Button>
-        </Stack>
-      </Stack>
+        }
+      />
 
-      {error && (
-        <Alert severity="error">
-          {error}
-        </Alert>
-      )}
-
-      {notice && (
-        <Alert
-          severity="success"
-          onClose={() => setNotice('')}
-        >
-          {notice}
-        </Alert>
-      )}
-
-      {loading && (
-        <Box sx={{ display: 'flex', justifyContent: 'center' }}>
-          <CircularProgress size={28} />
-        </Box>
-      )}
-
-      <Box>
+      <PageState
+        loading={loading}
+        error={error}
+        onRetry={() => void refresh()}
+        variant="rows"
+      >
         <Stack
-          direction="row"
-          spacing={2}
-          sx={{ alignItems: 'center', mb: 2 }}
+          spacing={{ xs: 2, sm: 4 }}
+          sx={{ minWidth: 0 }}
         >
-          <Typography variant="h6">
-            Zahtevi za ulogu autora
-          </Typography>
+          <Box
+            sx={{
+              display: 'grid',
+              gap: { xs: 2, sm: 3 },
+              gridTemplateColumns: {
+                xs: '1fr',
+                sm: 'repeat(3, minmax(0, 1fr))',
+              },
+            }}
+          >
+            <SectionCard title="Autori">
+              <Typography
+                variant="h4"
+                color="primary.main"
+              >
+                {authors}
+              </Typography>
+            </SectionCard>
 
-          <Chip
-            label={`${pending} na čekanju`}
-            color={pending > 0 ? 'warning' : 'default'}
-          />
-        </Stack>
+            <SectionCard title="Ribolovci">
+              <Typography
+                variant="h4"
+                color="primary.main"
+              >
+                {fishermen}
+              </Typography>
+            </SectionCard>
 
-        <TableContainer component={Paper} variant="outlined">
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Korisnik</TableCell>
-                <TableCell>Datum zahteva</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell>Razlog odbijanja</TableCell>
-                <TableCell>Akcije</TableCell>
-              </TableRow>
-            </TableHead>
+            <SectionCard title="Lokacije">
+              <Typography
+                variant="h4"
+                color="primary.main"
+              >
+                {locationCount}
+              </Typography>
+            </SectionCard>
+          </Box>
 
-            <TableBody>
-              {requests.map((item) => {
-                const user = users.find(
-                  (u) => u.id === item.user_id,
-                )
+          <Box
+            id="author-requests"
+            sx={{
+              minWidth: 0,
+              scrollMarginTop: 88,
+            }}
+          >
+            <SectionCard
+              title="Zahtevi za ulogu autora"
+              action={
+                <Chip
+                  size="small"
+                  label={`${pending} na čekanju`}
+                  sx={{
+                    bgcolor:
+                      pending > 0
+                        ? themeTokens.score.umereno.bg
+                        : themeTokens.chip.bg,
+                    color:
+                      pending > 0
+                        ? themeTokens.score.umereno.text
+                        : themeTokens.chip.text,
+                  }}
+                />
+              }
+            >
+              {requests.length === 0 ? (
+                <Typography color="text.secondary">
+                  Nema zahteva za ulogu autora.
+                </Typography>
+              ) : (
+                <TableContainer
+                  sx={{
+                    maxWidth: '100%',
+                    overflowX: 'auto',
+                  }}
+                >
+                  <Table
+                    aria-label="Zahtevi za ulogu autora"
+                  >
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Korisnik</TableCell>
+                        <TableCell>Datum zahteva</TableCell>
+                        <TableCell>Status</TableCell>
+                        <TableCell>Akcije</TableCell>
+                      </TableRow>
+                    </TableHead>
 
-                return (
-                  <TableRow key={item.id}>
-                    <TableCell>
-                      {user ? (
-                        <>
-                          <Typography variant="body2">
-                            {user.first_name} {user.last_name}
-                          </Typography>
+                    <TableBody>
+                      {requests.map((item) => {
+                        const user = users.find(
+                          (u) => u.id === item.user_id,
+                        )
 
-                          <Typography
-                            variant="caption"
-                            color="text.secondary"
-                          >
-                            {user.email}
-                          </Typography>
-                        </>
-                      ) : `Korisnik #${item.user_id}`}
-                    </TableCell>
+                        return (
+                          <TableRow key={item.id}>
+                            <TableCell
+                              sx={{ minWidth: 240 }}
+                            >
+                              {user ? (
+                                <PersonRow
+                                  person={user}
+                                  secondary={user.email}
+                                />
+                              ) : (
+                                `Korisnik #${item.user_id}`
+                              )}
+                            </TableCell>
 
-                    <TableCell>
-                      {formatDate(item.created_at)}
-                    </TableCell>
+                            <TableCell>
+                              {formatDate(item.created_at)}
+                            </TableCell>
 
-                    <TableCell>
-                      <Chip
-                        size="small"
-                        label={statusLabels[item.status]}
-                        color={
-                          item.status === 'odobren'
-                            ? 'success'
-                            : item.status === 'odbijen'
-                              ? 'error'
-                              : 'warning'
-                        }
-                      />
-                    </TableCell>
+                            <TableCell>
+                              <Stack
+                                spacing={1}
+                                sx={{
+                                  alignItems: 'flex-start',
+                                }}
+                              >
+                                <StatusChip
+                                  status={item.status}
+                                />
 
-                    <TableCell>
-                      {item.rejection_reason ?? '—'}
-                    </TableCell>
+                                {item.rejection_reason && (
+                                  <Typography
+                                    variant="body2"
+                                    color="text.secondary"
+                                    sx={{
+                                      maxWidth: 260,
+                                      overflowWrap: 'anywhere',
+                                      whiteSpace: 'pre-wrap',
+                                    }}
+                                  >
+                                    Razlog: {item.rejection_reason}
+                                  </Typography>
+                                )}
+                              </Stack>
+                            </TableCell>
 
-                    <TableCell>
-                      {item.status === 'na_cekanju' ? (
-                        <Stack direction="row" spacing={1}>
-                          <Button
-                            size="small"
-                            variant="contained"
-                            color="success"
-                            onClick={() => openAction({
-                              kind: 'approve',
-                              item,
-                            })}
-                          >
-                            Odobri
-                          </Button>
+                            <TableCell>
+                              {item.status === 'na_cekanju' ? (
+                                <Stack
+                                  direction="row"
+                                  spacing={1}
+                                >
+                                  <Button
+                                    size="small"
+                                    variant="contained"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      openAction({
+                                        kind: 'approve',
+                                        item,
+                                      })
+                                    }
+                                  >
+                                    Odobri
+                                  </Button>
 
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            color="error"
-                            onClick={() => openAction({
-                              kind: 'reject',
-                              item,
-                            })}
-                          >
-                            Odbij
-                          </Button>
-                        </Stack>
-                      ) : '—'}
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-
-              {!loading && !error && requests.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={5} align="center">
-                    Nema zahteva za ulogu autora.
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Box>
-
-      <Box>
-        <Typography variant="h6" sx={{ mb: 2 }}>
-          Korisnici ({users.length})
-        </Typography>
-
-        <TableContainer component={Paper} variant="outlined">
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Ime i prezime</TableCell>
-                <TableCell>Email</TableCell>
-                <TableCell>Uloga</TableCell>
-                <TableCell>Datum pridruživanja</TableCell>
-                <TableCell>Akcije</TableCell>
-              </TableRow>
-            </TableHead>
-
-            <TableBody>
-              {users.map((user) => (
-                <TableRow key={user.id}>
-                  <TableCell>
-                    {user.first_name} {user.last_name}
-                  </TableCell>
-
-                  <TableCell>
-                    {user.email}
-                  </TableCell>
-
-                  <TableCell>
-                    <Chip
-                      size="small"
-                      label={user.role}
-                      color={user.role === 'admin'
-                        ? 'primary'
-                        : 'default'}
-                    />
-                  </TableCell>
-
-                  <TableCell>
-                    {formatDate(user.joined_at)}
-                  </TableCell>
-
-                  <TableCell>
-                    <Button
-                      size="small"
-                      color="error"
-                      disabled={user.role === 'admin'}
-                      onClick={() => openAction({
-                        kind: 'delete',
-                        user,
+                                  <Button
+                                    size="small"
+                                    variant="outlined"
+                                    color="error"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      openAction({
+                                        kind: 'reject',
+                                        item,
+                                      })
+                                    }
+                                  >
+                                    Odbij
+                                  </Button>
+                                </Stack>
+                              ) : (
+                                '—'
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        )
                       })}
-                    >
-                      Obriši
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-
-              {!loading && !error && users.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={5} align="center">
-                    Nema korisnika.
-                  </TableCell>
-                </TableRow>
+                    </TableBody>
+                  </Table>
+                </TableContainer>
               )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Box>
+            </SectionCard>
+          </Box>
+
+          <SectionCard title={`Korisnici (${users.length})`}>
+            {users.length === 0 ? (
+              <Typography color="text.secondary">
+                Nema korisnika.
+              </Typography>
+            ) : (
+              <TableContainer
+                sx={{
+                  maxWidth: '100%',
+                  overflowX: 'auto',
+                }}
+              >
+                <Table aria-label="Korisnici">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Korisnik</TableCell>
+                      <TableCell>Uloga</TableCell>
+                      <TableCell>
+                        Datum pridruživanja
+                      </TableCell>
+                      <TableCell>Akcije</TableCell>
+                    </TableRow>
+                  </TableHead>
+
+                  <TableBody>
+                    {users.map((user) => (
+                      <TableRow key={user.id}>
+                        <TableCell sx={{ minWidth: 240 }}>
+                          <PersonRow
+                            person={user}
+                            secondary={user.email}
+                          />
+                        </TableCell>
+
+                        <TableCell>
+                          <Chip
+                            size="small"
+                            label={label(roleLabels, user.role)}
+                            sx={{
+                              bgcolor: themeTokens.chip.bg,
+                              color: themeTokens.chip.text,
+                            }}
+                          />
+                        </TableCell>
+
+                        <TableCell>
+                          {formatDate(user.joined_at) || '—'}
+                        </TableCell>
+
+                        <TableCell>
+                          {user.role !== 'admin' ? (
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="error"
+                              disabled={busy}
+                              onClick={() =>
+                                openAction({
+                                  kind: 'delete',
+                                  user,
+                                })
+                              }
+                            >
+                              Obriši
+                            </Button>
+                          ) : (
+                            '—'
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </SectionCard>
+        </Stack>
+      </PageState>
+
+      <ConfirmDialog
+        open={deleting || approving}
+        title={
+          deleting
+            ? 'Brisanje korisnika'
+            : 'Odobravanje zahteva'
+        }
+        text={
+          <>
+            {action?.kind === 'delete'
+              ? `Da li želiš da obrišeš korisnika ${action.user.first_name} ${action.user.last_name}? Ovom akcijom brišu se i povezani podaci, uključujući njegove lokacije ako je autor.`
+              : 'Korisnik će dobiti ulogu autora. Da li potvrđuješ odluku?'}
+
+            {actionError && (
+              <Typography
+                component="span"
+                role="alert"
+                color="error"
+                sx={{ display: 'block', mt: 1 }}
+              >
+                {actionError}
+              </Typography>
+            )}
+          </>
+        }
+        confirmLabel={
+          deleting
+            ? 'Obriši korisnika'
+            : 'Odobri zahtev'
+        }
+        danger={deleting}
+        onConfirm={confirmAction}
+        onClose={closeAction}
+      />
 
       <Dialog
-        open={action !== null}
+        open={action?.kind === 'reject'}
         onClose={busy ? undefined : closeAction}
-        fullWidth
         maxWidth="sm"
+        fullWidth
       >
-        <DialogTitle>
-          {action?.kind === 'delete'
-            ? 'Brisanje korisnika'
-            : action?.kind === 'approve'
-              ? 'Odobravanje zahteva'
-              : 'Odbijanje zahteva'}
-        </DialogTitle>
+        <DialogTitle>Odbijanje zahteva</DialogTitle>
 
         <DialogContent>
-          <Stack spacing={2}>
+          <Stack spacing={2} sx={{ pt: 1 }}>
             {actionError && (
               <Alert severity="error">
                 {actionError}
               </Alert>
             )}
 
-            {action?.kind === 'delete' && (
-              <Typography>
-                Da li ste sigurni da želite da obrišete korisnika{' '}
-                {action.user.first_name} {action.user.last_name}?
-                Brisanje može ukloniti i povezane podatke.
-              </Typography>
-            )}
-
-            {action?.kind === 'approve' && (
-              <Typography>
-                Korisnik će dobiti ulogu autora.
-                Da li potvrđujete odluku?
-              </Typography>
-            )}
-
-            {action?.kind === 'reject' && (
-              <TextField
-                label="Razlog odbijanja"
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                multiline
-                minRows={3}
-                required
-                fullWidth
-                disabled={busy}
-                error={reasonLength > 1000}
-                helperText={`${reasonLength}/1000 karaktera`}
-              />
-            )}
+            <TextField
+              label="Razlog odbijanja"
+              value={reason}
+              onChange={(event) => {
+                setReason(event.target.value)
+                setReasonError('')
+              }}
+              required
+              multiline
+              minRows={3}
+              fullWidth
+              disabled={busy}
+              error={
+                Boolean(reasonError) ||
+                reasonLength > 1000
+              }
+              helperText={
+                reasonError ||
+                `${reasonLength}/1000 karaktera`
+              }
+            />
           </Stack>
         </DialogContent>
 
-        <DialogActions>
+        <DialogActions
+          sx={{
+            px: 3,
+            pb: 3,
+            flexDirection: {
+              xs: 'column',
+              sm: 'row',
+            },
+            gap: 1,
+            '& > .MuiButton-root': {
+              width: { xs: '100%', sm: 'auto' },
+              margin: 0,
+            },
+          }}
+        >
           <Button
             disabled={busy}
             onClick={closeAction}
@@ -479,18 +618,69 @@ export default function AdminPage() {
 
           <Button
             variant="contained"
-            color={action?.kind === 'approve' ? 'success' : 'error'}
+            color="error"
             disabled={
               busy ||
-              (action?.kind === 'reject' &&
-                (!reason.trim() || reasonLength > 1000))
+              !reason.trim() ||
+              reasonLength > 1000
             }
             onClick={() => void confirmAction()}
           >
-            {busy ? 'Obrada...' : 'Potvrdi'}
+            {busy ? 'Obrada…' : 'Odbij zahtev'}
           </Button>
         </DialogActions>
       </Dialog>
-    </Stack>
+
+      <Snackbar
+        open={Boolean(notice)}
+        autoHideDuration={4000}
+        anchorOrigin={{
+          vertical: 'bottom',
+          horizontal: 'center',
+        }}
+        onClose={() => setNotice('')}
+      >
+        <Alert
+          severity="success"
+          variant="filled"
+          onClose={() => setNotice('')}
+        >
+          {notice}
+        </Alert>
+      </Snackbar>
+
+      <Snackbar
+        open={liveNotice}
+        autoHideDuration={6000}
+        anchorOrigin={{
+          vertical: 'top',
+          horizontal: 'right',
+        }}
+        onClose={() => setLiveNotice(false)}
+      >
+        <Alert
+          severity="info"
+          sx={{
+            bgcolor: themeTokens.info.bg,
+            color: themeTokens.info.text,
+            '& .MuiAlert-icon': {
+              color: 'inherit',
+            },
+          }}
+          action={
+            <Button
+              href="#author-requests"
+              size="small"
+              color="inherit"
+              onClick={() => setLiveNotice(false)}
+            >
+              Vidi zahteve
+            </Button>
+          }
+        >
+          Novi zahtev za ulogu autora
+        </Alert>
+      </Snackbar>
+    </>
   )
 }

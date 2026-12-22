@@ -1,4 +1,6 @@
 from datetime import date
+import os
+from sqlalchemy.engine import make_url
 
 import pytest
 from flask import Flask
@@ -7,6 +9,7 @@ from flask_jwt_extended import JWTManager, create_access_token
 from app.extensions import db
 from app.api.users.routes import bp
 from app.api.errors import register_error_handlers
+from app.api import jwt_callbacks
 from app.domain.enums import Role, Gender
 from app.infrastructure.db.models.user import User
 
@@ -31,12 +34,26 @@ def queued_emails(monkeypatch):
     return emails
 
 @pytest.fixture
-def client_and_tokens(queued_emails):
+def client_and_tokens(queued_emails, monkeypatch):
+    database_url = os.getenv("TEST_USERS_DATABASE_URL")
+
+    if not database_url:
+        pytest.fail("Nije podešen TEST_USERS_DATABASE_URL.")
+
+    url = make_url(database_url)
+
+    if (
+        url.drivername != "mysql+mysqlconnector"
+        or url.database != "drskt1users"
+        or url.username != "drs_test"
+    ):
+        pytest.fail("Testovi zahtevaju posebnu MySQL testnu bazu.")
+
     app = Flask(__name__)
 
     app.config.update(
         TESTING=True,
-        SQLALCHEMY_DATABASE_URI="sqlite:///:memory:",
+        SQLALCHEMY_DATABASE_URI=database_url,
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         JWT_SECRET_KEY="test-secret-key-for-users-only-123456",
         SMTP_HOST="localhost",
@@ -48,7 +65,17 @@ def client_and_tokens(queued_emails):
     )
 
     db.init_app(app)
-    JWTManager(app)
+
+    jwt_manager = JWTManager(app)
+
+    fake_redis = FakeRedis()
+    monkeypatch.setattr(
+        jwt_callbacks,
+        "get_redis",
+        lambda: fake_redis,
+    )
+
+    jwt_callbacks.register_jwt_callbacks(jwt_manager)
 
     register_error_handlers(app)
     app.register_blueprint(bp, url_prefix="/api/users")
@@ -748,3 +775,42 @@ def test_rejection_reason_max_length(client_and_tokens):
 
     assert response.status_code == 200
     assert response.json["rejection_reason"] == reason
+
+def test_deleted_user_token_is_rejected(client_and_tokens):
+    client, tokens = client_and_tokens
+
+    user = find_user_by_role(client, tokens, Role.RIBOLOVAC)
+
+    user_headers = auth_header(tokens[Role.RIBOLOVAC])
+    admin_headers = auth_header(tokens[Role.ADMIN])
+
+    before = client.get(
+        "/api/users/author-requests/me",
+        headers=user_headers,
+    )
+
+    assert before.status_code == 200
+
+    deleted = client.delete(
+        f"/api/users/{user['id']}",
+        headers=admin_headers,
+    )
+
+    assert deleted.status_code == 204
+
+    after = client.get(
+        "/api/users/author-requests/me",
+        headers=user_headers,
+    )
+
+    assert after.status_code == 401
+    assert after.json["error"] == (
+        "Korisnik ne postoji. Sesija više nije važeća."
+    )
+
+    new_request = client.post(
+        "/api/users/author-requests",
+        headers=user_headers,
+    )
+
+    assert new_request.status_code == 401
