@@ -53,7 +53,7 @@ Pravila za registraciju: sva polja su obavezna, lozinka ima bar 8 znakova, `birt
 
 | Metod | Putanja | Uloga | Telo zahteva | Odgovor |
 | --- | --- | --- | --- | --- |
-| GET | /locations | javno | | lista Location, najnovije prve |
+| GET | /locations | javno (prijavljen vidi i svoje omiljene) | | lista LocationSummary, najnovije prve: Location + `author {id, first_name, last_name}`, `rating {average, count}`, `is_favorite` |
 | GET | /locations/&lt;id&gt; | javno (prijavljen vidi i svoje) | | LocationDetails: Location + `author {id, first_name, last_name}`, `rating {average, count, mine}`, `favorites_count`, `is_favorite` |
 | POST | /locations | autor | LocationInput | 201, LocationDetails |
 | PUT | /locations/&lt;id&gt; | autor, samo vlasnik | LocationInput (cela lokacija) | LocationDetails |

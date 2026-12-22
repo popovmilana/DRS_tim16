@@ -40,7 +40,7 @@ def seed_locations():
 
     dunav = Location(
         author_id=autor.id, name="Dunav kod Banatske Palanke", latitude=44.8217, longitude=21.3389,
-        water_type="reka", target_fish=["som", "smudj", "deverika"],
+        water_type="reka", target_fish=["som", "smuđ", "deverika"],
         season="prolece i jesen", time_of_day="rano jutro i sumrak", trip_duration="ceo dan",
         difficulty="srednji", recommended_anglers=3,
         equipment="feeder stap 3.6 m, najlon 0.25 mm; mamci: crvi, kukuruz",
@@ -49,7 +49,7 @@ def seed_locations():
     )
     srebrno = Location(
         author_id=autor.id, name="Srebrno jezero", latitude=44.7745, longitude=21.4058,
-        water_type="jezero", target_fish=["saran", "amur"],
+        water_type="jezero", target_fish=["šaran", "amur"],
         season="leto", time_of_day="noc", trip_duration="vikend",
         difficulty="pocetnik", recommended_anglers=4,
         equipment="saranski stap, bojli 20 mm", technique="Hair rig sa bojlijem, tiho zabacivanje uz trsku.",
@@ -57,7 +57,7 @@ def seed_locations():
     )
     tisa = Location(
         author_id=autor.id, name="Tisa kod Titela", latitude=45.2060, longitude=20.2950,
-        water_type="reka", target_fish=["stuka", "grgec"],
+        water_type="reka", target_fish=["štuka", "grgeč"],
         season="jesen i zima", time_of_day="pre podne", trip_duration="pola dana",
         difficulty="napredni", recommended_anglers=2,
         equipment="spin stap, varalice 5-10 cm", technique="Spinovanje uz kamenje i potopljeno drvece.",
