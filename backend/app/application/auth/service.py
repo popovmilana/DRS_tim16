@@ -62,7 +62,7 @@ def validate_registration(data: Dict[str, Any]) -> Dict[str, str]:
             errors["birth_date"] = "Neispravan datum (GGGG-MM-DD)."
         else:
             if birth_date.year < 1900 or birth_date >= date.today():
-                errors["birth_date"] = "Neispravan datum rodjenja."
+                errors["birth_date"] = "Neispravan datum rođenja."
 
     if "gender" not in errors and data["gender"] not in values(Gender):
         errors["gender"] = "Neispravan pol."
@@ -82,7 +82,7 @@ class AuthService:
             raise ValidationError("Proveri unete podatke.", errors)
 
         email = data["email"].strip().lower()
-        taken = ConflictError("Nalog sa ovim imejlom vec postoji.", {"email": "Imejl je zauzet."})
+        taken = ConflictError("Nalog sa ovim imejlom već postoji.", {"email": "Imejl je zauzet."})
         if self.repository.find_by_email(email):
             raise taken
 
@@ -119,12 +119,12 @@ class AuthService:
         lock_key = KEYS.LOGIN_LOCK.format(email=email)
         if cache.exists(lock_key):
             minutes = max(1, (cache.ttl(lock_key) + 59) // 60)
-            raise TooManyRequestsError(f"Nalog je privremeno blokiran. Pokusaj ponovo za {minutes} min.")
+            raise TooManyRequestsError(f"Nalog je privremeno blokiran. Pokušaj ponovo za {minutes} min.")
 
         user = self.repository.find_by_email(email)
         if user is None or not check_password_hash(user.password_hash, str(data["password"])):
             self._register_failure(email)
-            raise UnauthorizedError("Pogresan imejl ili lozinka.")
+            raise UnauthorizedError("Pogrešan imejl ili lozinka.")
 
         cache.delete(KEYS.LOGIN_FAILS.format(email=email))
         token = create_access_token(identity=str(user.id), additional_claims={"role": user.role})
@@ -138,7 +138,7 @@ class AuthService:
         if fails >= MAX_LOGIN_FAILS:
             cache.set(KEYS.LOGIN_LOCK.format(email=email), "1", ex=LOCK_SECONDS)
             cache.delete(fails_key)
-            raise TooManyRequestsError(f"Previse neuspesnih pokusaja. Nalog je blokiran na {LOCK_SECONDS // 60} minuta.")
+            raise TooManyRequestsError(f"Previše neuspesnih pokušaja. Nalog je blokiran na {LOCK_SECONDS // 60} minuta.")
 
     
     def logout(self, jti: str, expires_at: int) -> None:
