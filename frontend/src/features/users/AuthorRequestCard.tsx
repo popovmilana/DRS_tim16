@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Button, Stack, Typography } from '@mui/material'
+import {
+  Alert,
+  Button,
+  Snackbar,
+  Stack,
+  Typography,
+} from '@mui/material'
 import api, { errorMessage } from '../../shared/api/client'
 import type { AuthorRequest } from '../../shared/api/types'
 import { useAuth } from '../../shared/auth/useAuth'
@@ -77,7 +83,7 @@ export default function AuthorRequestCard() {
       )
 
       setItem(response.data)
-      setNotice('Zahtev je uspešno podnet.')
+      setNotice('Zahtev je uspešno poslat.')
     } catch (err) {
       setSubmitError(errorMessage(err))
     } finally {
@@ -89,20 +95,13 @@ export default function AuthorRequestCard() {
     <SectionCard title="Zahtev za ulogu autora">
       <Stack spacing={2}>
         <Typography color="text.secondary">
-          Kao autor možete dodavati i uređivati
+          Kao autor možeš dodavati i uređivati
           sopstvene ribolovne lokacije.
         </Typography>
 
         {submitError && (
-          <Alert severity="error">{submitError}</Alert>
-        )}
-
-        {notice && (
-          <Alert
-            severity="success"
-            onClose={() => setNotice('')}
-          >
-            {notice}
+          <Alert severity="error">
+            {submitError}
           </Alert>
         )}
 
@@ -128,38 +127,42 @@ export default function AuthorRequestCard() {
 
           {!item && hasRole('ribolovac') && (
             <Typography>
-              Još niste podneli zahtev za ulogu autora.
+              Još nemaš podnet zahtev za ulogu autora.
             </Typography>
           )}
 
           {item?.status === 'na_cekanju' && (
             <Alert severity="info">
-              Vaš zahtev je poslat administratoru.
-              Sačekajte odluku.
+              Tvoj zahtev je poslat administratoru.
+              Sačekaj odluku.
             </Alert>
           )}
 
           {item?.status === 'odbijen' && (
             <Alert
               severity="warning"
-              sx={{ overflowWrap: 'anywhere' }}
+              sx={{
+                overflowWrap: 'anywhere',
+                whiteSpace: 'pre-wrap',
+              }}
             >
               Razlog odbijanja: {item.rejection_reason}.
-              Možete ponovo podneti zahtev.
+              Možeš ponovo poslati zahtev.
             </Alert>
           )}
 
           {item?.status === 'odobren' && (
             <Alert severity="success">
-              Vaš zahtev je odobren.
+              Tvoj zahtev je odobren.
+
               {hasRole('ribolovac') &&
-                ' Odjavite se i prijavite ponovo za novu ulogu.'}
+                ' Odjavi se i prijavi ponovo za novu ulogu.'}
             </Alert>
           )}
 
           {hasRole('autor') && !item && (
             <Alert severity="info">
-              Već imate ulogu autora.
+              Već imaš ulogu autora.
             </Alert>
           )}
 
@@ -173,7 +176,9 @@ export default function AuthorRequestCard() {
                 disabled={submitting}
                 onClick={() => void submitRequest()}
               >
-                {submitting ? 'Slanje…' : 'Podnesi zahtev'}
+                {submitting
+                  ? 'Slanje…'
+                  : 'Pošalji zahtev'}
               </Button>
             )}
 
@@ -187,6 +192,24 @@ export default function AuthorRequestCard() {
           </Stack>
         </PageState>
       </Stack>
+
+      <Snackbar
+        open={Boolean(notice)}
+        autoHideDuration={4000}
+        anchorOrigin={{
+          vertical: 'bottom',
+          horizontal: 'center',
+        }}
+        onClose={() => setNotice('')}
+      >
+        <Alert
+          severity="success"
+          variant="filled"
+          onClose={() => setNotice('')}
+        >
+          {notice}
+        </Alert>
+      </Snackbar>
     </SectionCard>
   )
 }
