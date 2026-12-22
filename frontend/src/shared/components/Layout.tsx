@@ -32,8 +32,6 @@ export default function Layout() {
   const items: NavItem[] = [
     { to: '/locations', label: 'Lokacije' },
     ...(isAuthenticated ? [{ to: '/catches', label: 'Moj ulov' }, { to: '/profile', label: 'Profil' }] : []),
-    // Privremeno, dok zahtev za autora ne pređe u karticu na profilu (vodič, odeljak 8)
-    ...(hasRole('ribolovac', 'autor') ? [{ to: '/author-request', label: 'Zahtev za autora' }] : []),
     ...(hasRole('admin') ? [{ to: '/admin', label: 'Admin' }] : []),
     ...(!isAuthenticated
       ? [

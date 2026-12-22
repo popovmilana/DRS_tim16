@@ -18,6 +18,7 @@ import {
   type PasswordFormValues,
   type ProfileFormValues,
 } from './profileForm'
+import AuthorRequestCard from '../users/AuthorRequestCard'
 
 const twoColumns = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }
 const streetRow = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '3fr 1fr' } }
@@ -196,6 +197,9 @@ export default function ProfilePage() {
         </SectionCard>
 
         <Stack spacing={{ xs: 2, sm: 3 }} sx={{ minWidth: 0 }}>
+          {(profile.role === 'ribolovac' || profile.role === 'autor') && (
+            <AuthorRequestCard />
+          )}
           <SectionCard title="Podaci">
             <Box component="form" noValidate onSubmit={saveProfile}>
               <Stack spacing={2}>
