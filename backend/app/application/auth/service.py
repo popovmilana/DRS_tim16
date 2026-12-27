@@ -45,7 +45,7 @@ def validate_registration(data: Dict[str, Any]) -> Dict[str, str]:
         if not isinstance(data[field], str):
             errors[field] = "Mora biti tekst."
         elif len(data[field].strip()) > max_length:
-            errors[field] = f"Najvise {max_length} znakova."
+            errors[field] = f"Najviše {max_length} znakova."
 
     if "email" not in errors:
         errors.update(validate_email(data["email"]))
@@ -138,7 +138,7 @@ class AuthService:
         if fails >= MAX_LOGIN_FAILS:
             cache.set(KEYS.LOGIN_LOCK.format(email=email), "1", ex=LOCK_SECONDS)
             cache.delete(fails_key)
-            raise TooManyRequestsError(f"Previše neuspesnih pokušaja. Nalog je blokiran na {LOCK_SECONDS // 60} minuta.")
+            raise TooManyRequestsError(f"Previše neuspešnih pokušaja. Nalog je blokiran na {LOCK_SECONDS // 60} minuta.")
 
     
     def logout(self, jti: str, expires_at: int) -> None:
