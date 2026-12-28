@@ -54,6 +54,7 @@ Pravila za registraciju: sva polja su obavezna, lozinka ima bar 8 znakova, `birt
 | PATCH | /users/author-requests/&lt;id&gt; | admin | status, rejection_reason (obavezan kod odbijanja, maks. 1000 karaktera) | AuthorRequest |
 | GET | /users/authors/top | javno | - | lista do 5 najbolje ocenjenih autora |
 | GET | /users | admin | - | lista User |
+| GET | /reports/pdf | admin | - | 200 PDF izvestaj; 401 nije prijavljen; 403 nema dozvolu |
 | DELETE | /users/<id> | admin | - | 204 |
 
 **AuthorProfile:** `{id, first_name, last_name, profile_image_url, joined_at, location_count, average_rating, rating_count, largest_catch, locations}`

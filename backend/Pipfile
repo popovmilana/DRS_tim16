@@ -18,6 +18,7 @@ requests = "*"
 gunicorn = "*"
 mysql-connector-python = "*"
 certifi = "*"
+reportlab = "==4.4.10"
 
 [dev-packages]
 pytest = "*"
