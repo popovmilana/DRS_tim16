@@ -18,6 +18,7 @@ from ...infrastructure.db.repositories.user_repository import (
     UserRepository,
     AuthorRequestRepository,
 )
+from ...infrastructure.cache.listings_cache import invalidate_listings
 from datetime import datetime
 from ...domain.errors import ValidationError
 import logging
@@ -220,3 +221,10 @@ def delete_user(admin_id: int, user_id: int):
     except Exception:
         users.rollback()
         raise
+
+    try:
+        invalidate_listings()
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "Korisnik je obrisan, ali invalidacija kesa nije uspela."
+        )

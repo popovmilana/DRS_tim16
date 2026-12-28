@@ -50,9 +50,19 @@ Pravila za registraciju: sva polja su obavezna, lozinka ima bar 8 znakova, `birt
 | POST | /users/author-requests | ribolovac | - | AuthorRequest (201) |
 | GET | /users/author-requests/me | ribolovac, autor | - | poslednji AuthorRequest ili null |
 | GET | /users/author-requests | admin | - | lista zahteva |
+| GET | /users/authors/&lt;id&gt; | javno (prijavljen vidi i svoje omiljene) | - | AuthorProfile; 404 ako autor ne postoji |
 | PATCH | /users/author-requests/&lt;id&gt; | admin | status, rejection_reason (obavezan kod odbijanja, maks. 1000 karaktera) | AuthorRequest |
+| GET | /users/authors/top | javno | - | lista do 5 najbolje ocenjenih autora |
 | GET | /users | admin | - | lista User |
+| GET | /reports/pdf | admin | - | 200 PDF izvestaj; 401 nije prijavljen; 403 nema dozvolu |
 | DELETE | /users/<id> | admin | - | 204 |
+
+**AuthorProfile:** `{id, first_name, last_name, profile_image_url, joined_at, location_count, average_rating, rating_count, largest_catch, locations}`
+
+`locations` je lista LocationSummary. Prosečna ocena računa se iz svih ocena autorovih lokacija. Najveći ulov je najteža riba zabeležena na njegovim objavljenim lokacijama. Ako nema ocena ili ulova, odgovarajuća vrednost je null.
+**TopAuthor:** `{id, first_name, last_name, profile_image_url, location_count, average_rating, rating_count}`
+
+Rangiranje: opadajuće po prosečnoj oceni svih ocena autorovih lokacija, zatim po broju ocena i rastuće po ID-u. Autori bez ocena se izostavljaju. Rezultat se kešira u Redis-u 5 minuta.
 
 ## Celina 3 – Lokacije
 

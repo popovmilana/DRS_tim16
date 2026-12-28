@@ -12,6 +12,17 @@ from app.api.errors import register_error_handlers
 from app.api import jwt_callbacks
 from app.domain.enums import Role, Gender
 from app.infrastructure.db.models.user import User
+from app.infrastructure.db.models.location import (
+    Location,
+    Rating,
+    Favorite,
+)
+from app.infrastructure.db.models.catch import Catch
+from app.application.users import author_service
+from app.infrastructure.cache import listings_cache
+from app.api.reports.routes import bp as reports_bp
+from app.application.reports import service as report_service
+from app.application.users import service as users_service
 
 from datetime import timedelta
 from flask_jwt_extended import decode_token
@@ -76,9 +87,15 @@ def client_and_tokens(queued_emails, monkeypatch):
     )
 
     jwt_callbacks.register_jwt_callbacks(jwt_manager)
+    monkeypatch.setattr(
+        users_service,
+        "invalidate_listings",
+        lambda: None,
+    )
 
     register_error_handlers(app)
     app.register_blueprint(bp, url_prefix="/api/users")
+    app.register_blueprint(reports_bp, url_prefix="/api/reports")
 
     tokens = {}
 
@@ -814,3 +831,493 @@ def test_deleted_user_token_is_rejected(client_and_tokens):
     )
 
     assert new_request.status_code == 401
+
+
+def test_author_profile_without_locations(client_and_tokens):
+    client, tokens = client_and_tokens
+
+    author = find_user_by_role(
+        client, tokens, Role.AUTOR
+    )
+
+    response = client.get(
+        f"/api/users/authors/{author['id']}"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json
+
+    assert data["id"] == author["id"]
+    assert data["location_count"] == 0
+    assert data["average_rating"] is None
+    assert data["rating_count"] == 0
+    assert data["largest_catch"] is None
+    assert data["locations"] == []
+
+    # Javni profil ne sme da otkriva privatne podatke.
+    assert "email" not in data
+    assert "password_hash" not in data
+    assert "street" not in data
+    assert "birth_date" not in data
+
+
+def test_author_profile_not_found(client_and_tokens):
+    client, tokens = client_and_tokens
+
+    fisherman = find_user_by_role(
+        client, tokens, Role.RIBOLOVAC
+    )
+
+    response = client.get("/api/users/authors/999999")
+    assert response.status_code == 404
+
+    response = client.get(
+        f"/api/users/authors/{fisherman['id']}"
+    )
+
+    assert response.status_code == 404
+
+
+def test_author_profile_statistics(client_and_tokens):
+    client, tokens = client_and_tokens
+
+    author = find_user_by_role(
+        client, tokens, Role.AUTOR
+    )
+
+    fisherman = find_user_by_role(
+        client, tokens, Role.RIBOLOVAC
+    )
+
+    admin = find_user_by_role(
+        client, tokens, Role.ADMIN
+    )
+
+    with client.application.app_context():
+        first = Location(
+            author_id=author["id"],
+            name="Dunav",
+            latitude=45.25,
+            longitude=19.84,
+            water_type="reka",
+            target_fish=["som"],
+            difficulty="pocetnik",
+        )
+
+        second = Location(
+            author_id=author["id"],
+            name="Tisa",
+            latitude=45.61,
+            longitude=20.03,
+            water_type="reka",
+            target_fish=["saran"],
+            difficulty="srednji",
+        )
+
+        db.session.add_all([first, second])
+        db.session.flush()
+
+        first_id = first.id
+        second_id = second.id
+
+        db.session.add_all([
+            Rating(
+                user_id=fisherman["id"],
+                location_id=first_id,
+                value=5,
+            ),
+            Rating(
+                user_id=admin["id"],
+                location_id=first_id,
+                value=3,
+            ),
+            Rating(
+                user_id=fisherman["id"],
+                location_id=second_id,
+                value=2,
+            ),
+            Favorite(
+                user_id=fisherman["id"],
+                location_id=first_id,
+            ),
+            Catch(
+                user_id=fisherman["id"],
+                location_id=first_id,
+                species="som",
+                weight_kg=12,
+                length_cm=100,
+                caught_on=date(2026, 12, 20),
+            ),
+            Catch(
+                user_id=fisherman["id"],
+                location_id=second_id,
+                species="saran",
+                weight_kg=3,
+                length_cm=45,
+                caught_on=date(2026, 12, 21),
+            ),
+        ])
+
+        db.session.commit()
+
+    response = client.get(
+        f"/api/users/authors/{author['id']}",
+        headers=auth_header(tokens[Role.RIBOLOVAC]),
+    )
+
+    assert response.status_code == 200
+
+    data = response.json
+
+    assert data["location_count"] == 2
+    assert data["rating_count"] == 3
+    assert data["average_rating"] == 3.33
+
+    assert data["largest_catch"]["species"] == "som"
+    assert data["largest_catch"]["weight_kg"] == 12
+
+    locations = {
+        item["id"]: item
+        for item in data["locations"]
+    }
+
+    assert locations[first_id]["rating"]["average"] == 4
+    assert locations[first_id]["rating"]["count"] == 2
+    assert locations[first_id]["is_favorite"] is True
+
+    assert locations[second_id]["rating"]["average"] == 2
+    assert locations[second_id]["is_favorite"] is False
+
+
+def test_top_authors_ranking_and_cache(
+    client_and_tokens,
+    monkeypatch,
+):
+    client, tokens = client_and_tokens
+
+    fisherman = find_user_by_role(
+        client, tokens, Role.RIBOLOVAC
+    )
+
+    admin = find_user_by_role(
+        client, tokens, Role.ADMIN
+    )
+
+    class FakeTopAuthorsCache:
+        def __init__(self):
+            self.values = {}
+            self.ttls = {}
+
+        def get(self, key):
+            return self.values.get(key)
+
+        def set(self, key, value, ex):
+            self.values[key] = value
+            self.ttls[key] = ex
+
+    cache = FakeTopAuthorsCache()
+
+    monkeypatch.setattr(
+        listings_cache,
+        "get_redis",
+        lambda: cache,
+    )
+
+    scores = [
+        [5, 5],
+        [5],
+        [4],
+        [3],
+        [2],
+        [1],
+        [],
+    ]
+
+    expected_ids = []
+
+    with client.application.app_context():
+        for index, values in enumerate(scores):
+            author = User(
+                first_name=f"Autor {index + 1}",
+                last_name="Test",
+                email=f"rank-{index}@example.test",
+                password_hash="test-hash",
+                birth_date=date(2000, 1, 1),
+                gender=Gender.DRUGO.value,
+                country="Srbija",
+                street="Test ulica",
+                street_number="1",
+                role=Role.AUTOR.value,
+            )
+
+            db.session.add(author)
+            db.session.flush()
+
+            expected_ids.append(author.id)
+
+            location = Location(
+                author_id=author.id,
+                name=f"Lokacija {index + 1}",
+                latitude=45.25,
+                longitude=19.84,
+                water_type="reka",
+                target_fish=["som"],
+                difficulty="pocetnik",
+            )
+
+            db.session.add(location)
+            db.session.flush()
+
+            voters = [
+                fisherman["id"],
+                admin["id"],
+            ]
+
+            for voter, value in zip(voters, values):
+                db.session.add(
+                    Rating(
+                        user_id=voter,
+                        location_id=location.id,
+                        value=value,
+                    )
+                )
+
+            # Prvi autor ima i jednu neocenjenu lokaciju.
+            if index == 0:
+                db.session.add(
+                    Location(
+                        author_id=author.id,
+                        name="Dodatna lokacija",
+                        latitude=45.26,
+                        longitude=19.85,
+                        water_type="reka",
+                        target_fish=["som"],
+                        difficulty="pocetnik",
+                    )
+                )
+
+        db.session.commit()
+
+    first = client.get("/api/users/authors/top")
+
+    assert first.status_code == 200
+    assert len(first.json) == 5
+
+    assert [
+        item["id"] for item in first.json
+    ] == expected_ids[:5]
+
+    assert first.json[0]["average_rating"] == 5
+    assert first.json[0]["rating_count"] == 2
+    assert first.json[0]["location_count"] == 2
+
+    assert cache.ttls[KEYS.TOP_AUTHORS] == (
+        listings_cache.CACHE_TTL_SECONDS
+    )
+
+    # Ako je rezultat u kešu, novi upit nije potreban.
+    def unexpected_query():
+        pytest.fail("Keširani rezultat nije iskorišćen.")
+
+    monkeypatch.setattr(
+        author_service,
+        "compute_top_authors",
+        unexpected_query,
+    )
+
+    second = client.get("/api/users/authors/top")
+
+    assert second.status_code == 200
+    assert second.json == first.json
+
+
+def test_top_authors_without_ratings(
+    client_and_tokens,
+    monkeypatch,
+):
+    client, _ = client_and_tokens
+
+    monkeypatch.setattr(
+        author_service,
+        "get_or_set",
+        lambda key, load: load(),
+    )
+
+    response = client.get("/api/users/authors/top")
+
+    assert response.status_code == 200
+    assert response.json == []
+
+def test_report_stats_and_pdf(client_and_tokens):
+    client, tokens = client_and_tokens
+
+    with client.application.app_context():
+        author = db.session.scalar(
+            db.select(User).where(User.role == Role.AUTOR.value)
+        )
+
+        fisherman = db.session.scalar(
+            db.select(User).where(
+                User.role == Role.RIBOLOVAC.value
+            )
+        )
+
+        author.first_name = "Đorđe"
+
+        location = Location(
+            author_id=author.id,
+            name="Test lokacija za izvestaj",
+            latitude=45.25,
+            longitude=19.85,
+            water_type="reka",
+            target_fish=["šaran", "som"],
+            difficulty="pocetnik",
+        )
+
+        db.session.add(location)
+        db.session.flush()
+
+        db.session.add(
+            Rating(
+                user_id=fisherman.id,
+                location_id=location.id,
+                value=5,
+            )
+        )
+
+        for species in ["Šaran", "šaran", "Som"]:
+            db.session.add(
+                Catch(
+                    user_id=fisherman.id,
+                    location_id=location.id,
+                    species=species,
+                    weight_kg=2.5,
+                    length_cm=40,
+                    caught_on=date(2026, 12, 20),
+                )
+            )
+
+        db.session.commit()
+
+        result = report_service.stats()
+
+        assert result["total_catches"] == 3
+
+        assert result["most_caught_species"] == {
+            "species": "šaran",
+            "count": 2,
+        }
+
+        assert len(result["top_authors"]) == 1
+
+        top_author = result["top_authors"][0]
+
+        assert top_author["id"] == author.id
+        assert top_author["average_rating"] == 5.0
+        assert top_author["location_count"] == 1
+
+    response = client.get(
+        "/api/reports/pdf",
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 200
+    assert response.mimetype == "application/pdf"
+    assert response.data.startswith(b"%PDF-")
+    assert response.data.rstrip().endswith(b"%%EOF")
+    assert "attachment" in response.headers["Content-Disposition"]
+
+
+def test_report_without_data(client_and_tokens):
+    client, tokens = client_and_tokens
+
+    with client.application.app_context():
+        result = report_service.stats()
+
+        assert result["total_catches"] == 0
+        assert result["most_caught_species"] is None
+        assert result["top_authors"] == []
+
+    response = client.get(
+        "/api/reports/pdf",
+        headers=auth_header(tokens[Role.ADMIN]),
+    )
+
+    assert response.status_code == 200
+    assert response.mimetype == "application/pdf"
+    assert response.data.startswith(b"%PDF-")
+
+
+def test_report_requires_login(client_and_tokens):
+    client, _ = client_and_tokens
+
+    response = client.get("/api/reports/pdf")
+
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize("role", [Role.RIBOLOVAC, Role.AUTOR])
+def test_report_forbidden_for_non_admin(client_and_tokens, role):
+    client, tokens = client_and_tokens
+
+    response = client.get(
+        "/api/reports/pdf",
+        headers=auth_header(tokens[role]),
+    )
+
+    assert response.status_code == 403
+
+def test_delete_user_invalidates_listings(
+    client_and_tokens,
+    monkeypatch,
+):
+    client, tokens = client_and_tokens
+
+    deleted_keys = []
+
+    class FakeCache:
+        def delete(self, *keys):
+            deleted_keys.extend(keys)
+
+    monkeypatch.setattr(
+        listings_cache,
+        "get_redis",
+        lambda: FakeCache(),
+    )
+
+    monkeypatch.setattr(
+        users_service,
+        "invalidate_listings",
+        listings_cache.invalidate_listings,
+    )
+
+    admin = find_user_by_role(
+        client, tokens, Role.ADMIN
+    )
+
+    author = find_user_by_role(
+        client, tokens, Role.AUTOR
+    )
+
+    headers = auth_header(tokens[Role.ADMIN])
+
+    forbidden = client.delete(
+        f"/api/users/{admin['id']}",
+        headers=headers,
+    )
+
+    assert forbidden.status_code == 403
+    assert deleted_keys == []
+
+    response = client.delete(
+        f"/api/users/{author['id']}",
+        headers=headers,
+    )
+
+    assert response.status_code == 204
+
+    assert set(deleted_keys) == {
+        KEYS.POPULAR_LOCATIONS,
+        KEYS.TOP_AUTHORS,
+    }

@@ -1,4 +1,5 @@
 ﻿import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Alert,
   Box,
@@ -232,13 +233,26 @@ export default function AdminPage() {
             : 'Veza uživo nije dostupna'
         }
         action={
-          <Button
-            variant="outlined"
-            disabled={loading || busy}
-            onClick={() => void refresh()}
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1}
           >
-            Osveži
-          </Button>
+            <Button
+              component={Link}
+              to="/admin/reports"
+              variant="outlined"
+            >
+              Izveštaji
+            </Button>
+
+            <Button
+              variant="outlined"
+              disabled={loading || busy}
+              onClick={() => void refresh()}
+            >
+              Osveži
+            </Button>
+          </Stack>
         }
       />
 

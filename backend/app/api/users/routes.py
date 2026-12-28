@@ -5,6 +5,12 @@ from ...application.users import service
 from ...domain.enums import Role
 from ..security import role_required, current_user_id
 
+from flask_jwt_extended import (
+    get_jwt_identity,
+    verify_jwt_in_request,
+)
+
+from ...application.users import author_service
 
 bp = Blueprint("users", __name__)
 
@@ -58,3 +64,23 @@ def decide_author_request(request_id):
 def delete_user(user_id):
     service.delete_user(current_user_id(), user_id)
     return "", 204
+
+
+@bp.get("/authors/<int:author_id>")
+def get_author_profile(author_id: int):
+    verify_jwt_in_request(optional=True)
+
+    identity = get_jwt_identity()
+
+    viewer_id = int(identity) if identity is not None else None
+
+    result = author_service.get_author_profile(
+        author_id,
+        viewer_id,
+    )
+
+    return jsonify(result), 200
+
+@bp.get("/authors/top")
+def get_top_authors():
+    return jsonify(author_service.get_top_authors()), 200
