@@ -30,4 +30,3 @@ class ReportRepository(BaseRepository[Catch]):
             "species": row[0],
             "count": int(row[1]),
         }
-    
