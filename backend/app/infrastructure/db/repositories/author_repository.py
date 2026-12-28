@@ -1,0 +1,85 @@
+from typing import Optional
+
+from ....extensions import db
+from ....domain.enums import Role
+from ..models.user import User
+from ..models.location import Location, Rating
+from ..models.catch import Catch
+from .base import BaseRepository
+
+
+class AuthorRepository(BaseRepository[User]):
+    model = User
+
+    def get_author(self, author_id: int) -> Optional[User]:
+        query = db.select(User).where(
+            User.id == author_id,
+            User.role == Role.AUTOR.value,
+        )
+        return db.session.scalar(query)
+
+    def locations_with_ratings(self, author_id: int):
+        ratings = (
+            db.select(
+                Rating.location_id.label("location_id"),
+                db.func.avg(Rating.value).label("average"),
+                db.func.count(Rating.id).label("count"),
+            )
+            .join(Location, Location.id == Rating.location_id)
+            .where(Location.author_id == author_id)
+            .group_by(Rating.location_id)
+            .subquery()
+        )
+
+        query = (
+            db.select(
+                Location,
+                ratings.c.average,
+                ratings.c.count,
+            )
+            .outerjoin(
+                ratings,
+                ratings.c.location_id == Location.id,
+            )
+            .where(Location.author_id == author_id)
+            .order_by(
+                Location.created_at.desc(),
+                Location.id.desc(),
+            )
+        )
+
+        return list(db.session.execute(query))
+
+    def rating_summary(self, author_id: int):
+        query = (
+            db.select(
+                db.func.avg(Rating.value),
+                db.func.count(Rating.id),
+            )
+            .join(Location, Location.id == Rating.location_id)
+            .where(Location.author_id == author_id)
+        )
+
+        average, count = db.session.execute(query).one()
+
+        return (
+            round(float(average), 2)
+            if average is not None
+            else None,
+            count,
+        )
+
+    def largest_catch(self, author_id: int) -> Optional[Catch]:
+        query = (
+            db.select(Catch)
+            .join(Location, Location.id == Catch.location_id)
+            .where(Location.author_id == author_id)
+            .order_by(
+                Catch.weight_kg.desc(),
+                Catch.length_cm.desc(),
+                Catch.id,
+            )
+            .limit(1)
+        )
+
+        return db.session.scalar(query)

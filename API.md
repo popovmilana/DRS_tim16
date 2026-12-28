@@ -50,9 +50,14 @@ Pravila za registraciju: sva polja su obavezna, lozinka ima bar 8 znakova, `birt
 | POST | /users/author-requests | ribolovac | - | AuthorRequest (201) |
 | GET | /users/author-requests/me | ribolovac, autor | - | poslednji AuthorRequest ili null |
 | GET | /users/author-requests | admin | - | lista zahteva |
+| GET | /users/authors/&lt;id&gt; | javno (prijavljen vidi i svoje omiljene) | - | AuthorProfile; 404 ako autor ne postoji |
 | PATCH | /users/author-requests/&lt;id&gt; | admin | status, rejection_reason (obavezan kod odbijanja, maks. 1000 karaktera) | AuthorRequest |
 | GET | /users | admin | - | lista User |
 | DELETE | /users/<id> | admin | - | 204 |
+
+**AuthorProfile:** `{id, first_name, last_name, profile_image_url, joined_at, location_count, average_rating, rating_count, largest_catch, locations}`
+
+`locations` je lista LocationSummary. Prosečna ocena računa se iz svih ocena autorovih lokacija. Najveći ulov je najteža riba zabeležena na njegovim objavljenim lokacijama. Ako nema ocena ili ulova, odgovarajuća vrednost je null.
 
 ## Celina 3 – Lokacije
 

@@ -12,6 +12,12 @@ from app.api.errors import register_error_handlers
 from app.api import jwt_callbacks
 from app.domain.enums import Role, Gender
 from app.infrastructure.db.models.user import User
+from app.infrastructure.db.models.location import (
+    Location,
+    Rating,
+    Favorite,
+)
+from app.infrastructure.db.models.catch import Catch
 
 from datetime import timedelta
 from flask_jwt_extended import decode_token
@@ -814,3 +820,160 @@ def test_deleted_user_token_is_rejected(client_and_tokens):
     )
 
     assert new_request.status_code == 401
+
+
+def test_author_profile_without_locations(client_and_tokens):
+    client, tokens = client_and_tokens
+
+    author = find_user_by_role(
+        client, tokens, Role.AUTOR
+    )
+
+    response = client.get(
+        f"/api/users/authors/{author['id']}"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json
+
+    assert data["id"] == author["id"]
+    assert data["location_count"] == 0
+    assert data["average_rating"] is None
+    assert data["rating_count"] == 0
+    assert data["largest_catch"] is None
+    assert data["locations"] == []
+
+    # Javni profil ne sme da otkriva privatne podatke.
+    assert "email" not in data
+    assert "password_hash" not in data
+    assert "street" not in data
+    assert "birth_date" not in data
+
+
+def test_author_profile_not_found(client_and_tokens):
+    client, tokens = client_and_tokens
+
+    fisherman = find_user_by_role(
+        client, tokens, Role.RIBOLOVAC
+    )
+
+    response = client.get("/api/users/authors/999999")
+    assert response.status_code == 404
+
+    response = client.get(
+        f"/api/users/authors/{fisherman['id']}"
+    )
+
+    assert response.status_code == 404
+
+
+def test_author_profile_statistics(client_and_tokens):
+    client, tokens = client_and_tokens
+
+    author = find_user_by_role(
+        client, tokens, Role.AUTOR
+    )
+
+    fisherman = find_user_by_role(
+        client, tokens, Role.RIBOLOVAC
+    )
+
+    admin = find_user_by_role(
+        client, tokens, Role.ADMIN
+    )
+
+    with client.application.app_context():
+        first = Location(
+            author_id=author["id"],
+            name="Dunav",
+            latitude=45.25,
+            longitude=19.84,
+            water_type="reka",
+            target_fish=["som"],
+            difficulty="pocetnik",
+        )
+
+        second = Location(
+            author_id=author["id"],
+            name="Tisa",
+            latitude=45.61,
+            longitude=20.03,
+            water_type="reka",
+            target_fish=["saran"],
+            difficulty="srednji",
+        )
+
+        db.session.add_all([first, second])
+        db.session.flush()
+
+        first_id = first.id
+        second_id = second.id
+
+        db.session.add_all([
+            Rating(
+                user_id=fisherman["id"],
+                location_id=first_id,
+                value=5,
+            ),
+            Rating(
+                user_id=admin["id"],
+                location_id=first_id,
+                value=3,
+            ),
+            Rating(
+                user_id=fisherman["id"],
+                location_id=second_id,
+                value=2,
+            ),
+            Favorite(
+                user_id=fisherman["id"],
+                location_id=first_id,
+            ),
+            Catch(
+                user_id=fisherman["id"],
+                location_id=first_id,
+                species="som",
+                weight_kg=12,
+                length_cm=100,
+                caught_on=date(2026, 12, 20),
+            ),
+            Catch(
+                user_id=fisherman["id"],
+                location_id=second_id,
+                species="saran",
+                weight_kg=3,
+                length_cm=45,
+                caught_on=date(2026, 12, 21),
+            ),
+        ])
+
+        db.session.commit()
+
+    response = client.get(
+        f"/api/users/authors/{author['id']}",
+        headers=auth_header(tokens[Role.RIBOLOVAC]),
+    )
+
+    assert response.status_code == 200
+
+    data = response.json
+
+    assert data["location_count"] == 2
+    assert data["rating_count"] == 3
+    assert data["average_rating"] == 3.33
+
+    assert data["largest_catch"]["species"] == "som"
+    assert data["largest_catch"]["weight_kg"] == 12
+
+    locations = {
+        item["id"]: item
+        for item in data["locations"]
+    }
+
+    assert locations[first_id]["rating"]["average"] == 4
+    assert locations[first_id]["rating"]["count"] == 2
+    assert locations[first_id]["is_favorite"] is True
+
+    assert locations[second_id]["rating"]["average"] == 2
+    assert locations[second_id]["is_favorite"] is False

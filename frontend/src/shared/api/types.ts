@@ -108,3 +108,19 @@ export interface UserProfile {
   profile_image_url: string | null
   joined_at: string | null
 }
+
+// Celina 2: javni profil autora
+export interface AuthorProfile extends PersonSummary {
+  profile_image_url: string | null
+  joined_at: string | null
+  location_count: number
+  average_rating: number | null
+  rating_count: number
+  largest_catch: {
+    species: string
+    weight_kg: number
+    length_cm: number
+    location_id: number
+  } | null
+  locations: LocationSummary[]
+}
