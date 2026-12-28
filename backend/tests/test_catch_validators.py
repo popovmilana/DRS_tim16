@@ -23,7 +23,7 @@ def errors_for(changes):
 def test_valid_catch_is_cleaned():
     result = clean_catch(VALID)
 
-    assert result["species"] == "Som"
+    assert result["species"] == "som"
     assert result["caught_on"] == date(2026, 10, 3)
     assert result["image_url"] is None
 
@@ -43,3 +43,9 @@ def test_future_date_is_rejected():
     tomorrow = (date.today() + timedelta(days=1)).isoformat()
 
     assert errors_for({"caught_on": tomorrow}) == {"caught_on"}
+
+
+def test_species_must_be_text_and_image_must_be_upload():
+    changes = {"species": ["a"], "image_url": "javascript:alert(1)"}
+
+    assert errors_for(changes) == {"species", "image_url"}

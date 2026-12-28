@@ -28,9 +28,14 @@ def clean_catch(data: Any) -> Dict[str, Any]:
     if "location_id" not in errors and (type(location_id) is not int or location_id < 1):
         errors["location_id"] = "Neispravna lokacija."
 
-    species = str(data.get("species", "")).strip()
-    if "species" not in errors and len(species) > 64:
-        errors["species"] = "Najviše 64 karaktera."
+    species = data.get("species")
+    if "species" not in errors:
+        if not isinstance(species, str):
+            errors["species"] = "Mora biti tekst."
+        elif len(species.strip()) > 64:
+            errors["species"] = "Najviše 64 karaktera."
+        else:
+            species = species.strip().lower()
 
     weight = _number(data.get("weight_kg"), 0.001, 500)
     if "weight_kg" not in errors and weight is None:
@@ -51,7 +56,7 @@ def clean_catch(data: Any) -> Dict[str, Any]:
                 errors["caught_on"] = "Datum ne može biti u budućnosti."
 
     image_url = data.get("image_url") or None
-    if image_url is not None and (not isinstance(image_url, str) or len(image_url) > 512):
+    if image_url is not None and (not isinstance(image_url, str) or not image_url.startswith("/api/uploads/") or len(image_url) > 512):
         errors["image_url"] = "Neispravna slika."
 
     if errors:
