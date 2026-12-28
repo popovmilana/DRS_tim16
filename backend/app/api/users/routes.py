@@ -80,3 +80,7 @@ def get_author_profile(author_id: int):
     )
 
     return jsonify(result), 200
+
+@bp.get("/authors/top")
+def get_top_authors():
+    return jsonify(author_service.get_top_authors()), 200

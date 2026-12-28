@@ -18,6 +18,8 @@ from app.infrastructure.db.models.location import (
     Favorite,
 )
 from app.infrastructure.db.models.catch import Catch
+from app.application.users import author_service
+from app.infrastructure.cache import listings_cache
 
 from datetime import timedelta
 from flask_jwt_extended import decode_token
@@ -977,3 +979,163 @@ def test_author_profile_statistics(client_and_tokens):
 
     assert locations[second_id]["rating"]["average"] == 2
     assert locations[second_id]["is_favorite"] is False
+
+
+def test_top_authors_ranking_and_cache(
+    client_and_tokens,
+    monkeypatch,
+):
+    client, tokens = client_and_tokens
+
+    fisherman = find_user_by_role(
+        client, tokens, Role.RIBOLOVAC
+    )
+
+    admin = find_user_by_role(
+        client, tokens, Role.ADMIN
+    )
+
+    class FakeTopAuthorsCache:
+        def __init__(self):
+            self.values = {}
+            self.ttls = {}
+
+        def get(self, key):
+            return self.values.get(key)
+
+        def set(self, key, value, ex):
+            self.values[key] = value
+            self.ttls[key] = ex
+
+    cache = FakeTopAuthorsCache()
+
+    monkeypatch.setattr(
+        listings_cache,
+        "get_redis",
+        lambda: cache,
+    )
+
+    scores = [
+        [5, 5],
+        [5],
+        [4],
+        [3],
+        [2],
+        [1],
+        [],
+    ]
+
+    expected_ids = []
+
+    with client.application.app_context():
+        for index, values in enumerate(scores):
+            author = User(
+                first_name=f"Autor {index + 1}",
+                last_name="Test",
+                email=f"rank-{index}@example.test",
+                password_hash="test-hash",
+                birth_date=date(2000, 1, 1),
+                gender=Gender.DRUGO.value,
+                country="Srbija",
+                street="Test ulica",
+                street_number="1",
+                role=Role.AUTOR.value,
+            )
+
+            db.session.add(author)
+            db.session.flush()
+
+            expected_ids.append(author.id)
+
+            location = Location(
+                author_id=author.id,
+                name=f"Lokacija {index + 1}",
+                latitude=45.25,
+                longitude=19.84,
+                water_type="reka",
+                target_fish=["som"],
+                difficulty="pocetnik",
+            )
+
+            db.session.add(location)
+            db.session.flush()
+
+            voters = [
+                fisherman["id"],
+                admin["id"],
+            ]
+
+            for voter, value in zip(voters, values):
+                db.session.add(
+                    Rating(
+                        user_id=voter,
+                        location_id=location.id,
+                        value=value,
+                    )
+                )
+
+            # Prvi autor ima i jednu neocenjenu lokaciju.
+            if index == 0:
+                db.session.add(
+                    Location(
+                        author_id=author.id,
+                        name="Dodatna lokacija",
+                        latitude=45.26,
+                        longitude=19.85,
+                        water_type="reka",
+                        target_fish=["som"],
+                        difficulty="pocetnik",
+                    )
+                )
+
+        db.session.commit()
+
+    first = client.get("/api/users/authors/top")
+
+    assert first.status_code == 200
+    assert len(first.json) == 5
+
+    assert [
+        item["id"] for item in first.json
+    ] == expected_ids[:5]
+
+    assert first.json[0]["average_rating"] == 5
+    assert first.json[0]["rating_count"] == 2
+    assert first.json[0]["location_count"] == 2
+
+    assert cache.ttls[KEYS.TOP_AUTHORS] == (
+        listings_cache.CACHE_TTL_SECONDS
+    )
+
+    # Ako je rezultat u kešu, novi upit nije potreban.
+    def unexpected_query():
+        pytest.fail("Keširani rezultat nije iskorišćen.")
+
+    monkeypatch.setattr(
+        author_service,
+        "compute_top_authors",
+        unexpected_query,
+    )
+
+    second = client.get("/api/users/authors/top")
+
+    assert second.status_code == 200
+    assert second.json == first.json
+
+
+def test_top_authors_without_ratings(
+    client_and_tokens,
+    monkeypatch,
+):
+    client, _ = client_and_tokens
+
+    monkeypatch.setattr(
+        author_service,
+        "get_or_set",
+        lambda key, load: load(),
+    )
+
+    response = client.get("/api/users/authors/top")
+
+    assert response.status_code == 200
+    assert response.json == []

@@ -83,3 +83,53 @@ class AuthorRepository(BaseRepository[User]):
         )
 
         return db.session.scalar(query)
+
+    def top_authors(self, limit: int = 5):
+        ratings = (
+            db.select(
+                Location.author_id.label("author_id"),
+                db.func.avg(Rating.value).label("average"),
+                db.func.count(Rating.id).label("rating_count"),
+            )
+            .join(
+                Rating,
+                Rating.location_id == Location.id,
+            )
+            .group_by(Location.author_id)
+            .subquery()
+        )
+
+        locations = (
+            db.select(
+                Location.author_id.label("author_id"),
+                db.func.count(Location.id).label("location_count"),
+            )
+            .group_by(Location.author_id)
+            .subquery()
+        )
+
+        query = (
+            db.select(
+                User,
+                locations.c.location_count,
+                ratings.c.average,
+                ratings.c.rating_count,
+            )
+            .join(
+                ratings,
+                ratings.c.author_id == User.id,
+            )
+            .join(
+                locations,
+                locations.c.author_id == User.id,
+            )
+            .where(User.role == Role.AUTOR.value)
+            .order_by(
+                ratings.c.average.desc(),
+                ratings.c.rating_count.desc(),
+                User.id.asc(),
+            )
+            .limit(limit)
+        )
+
+        return list(db.session.execute(query))

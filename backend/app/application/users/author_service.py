@@ -7,7 +7,8 @@ from ...infrastructure.db.repositories.author_repository import (
 from ...infrastructure.db.repositories.location_repository import (
     FavoriteRepository,
 )
-
+from ...infrastructure.cache.listings_cache import get_or_set
+from ...infrastructure.cache.redis_client import KEYS
 
 authors = AuthorRepository()
 favorites = FavoriteRepository()
@@ -85,3 +86,28 @@ def get_author_profile(
         "largest_catch": largest_catch,
         "locations": locations,
     }
+
+def compute_top_authors() -> list:
+    result = []
+
+    for author, location_count, average, rating_count in (
+        authors.top_authors(limit=5)
+    ):
+        result.append({
+            "id": author.id,
+            "first_name": author.first_name,
+            "last_name": author.last_name,
+            "profile_image_url": author.profile_image_url,
+            "location_count": int(location_count),
+            "average_rating": round(float(average), 2),
+            "rating_count": int(rating_count),
+        })
+
+    return result
+
+
+def get_top_authors() -> list:
+    return get_or_set(
+        KEYS.TOP_AUTHORS,
+        compute_top_authors,
+    )
