@@ -40,6 +40,7 @@ Povezivanje i sobe prave Celine 1 i 2. Predlog dogadjaja (klijent salje JWT: `io
 | POST | /catches | prijavljen | `{location_id, species, weight_kg, length_cm, caught_on, image_url?}` | 201 Catch; 400; 404 |
 | PUT | /catches/&lt;id&gt; | prijavljen, vlasnik | isto kao POST | Catch; 400; 403; 404 |
 | DELETE | /catches/&lt;id&gt; | prijavljen, vlasnik | - | 204; 403; 404 |
+| GET | /locations/popular | javno | - | 5 lokacija sa najviše omiljenih; keš 5 minuta |
 
 Pravila za registraciju: sva polja su obavezna, lozinka ima bar 8 znakova, `birth_date` je u prošlosti, `gender` je `muski`, `zenski` ili `drugo`. Novi korisnik dobija ulogu `ribolovac`.
 
