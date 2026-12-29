@@ -12,6 +12,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt_identity, verify_jwt_in_request
 
 from ...application.locations.service import LocationService
+from ...application.listings.service import popular_locations
 from ...domain.enums import Role
 from ..security import current_user_id, role_required
 
@@ -39,6 +40,11 @@ def ping():
 @bp.get("")
 def list_locations():
     return jsonify(LocationService().list_locations(_optional_user_id()))
+
+
+@bp.get("/popular")
+def popular():
+    return jsonify(popular_locations())
 
 
 @bp.get("/<int:location_id>")
