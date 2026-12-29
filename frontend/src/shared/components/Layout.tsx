@@ -16,6 +16,7 @@ import {
 import { alpha, type SxProps, type Theme } from '@mui/material/styles'
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
+import CatchNotifications from '../../features/catches/CatchNotifications'
 import api from '../api/client'
 import { useAuth } from '../auth/useAuth'
 
@@ -131,6 +132,8 @@ export default function Layout() {
         </Box>
       </Drawer>
 
+      <CatchNotifications />
+      
       <Container maxWidth="lg">
         <Box sx={{ py: 4 }}>
           <Outlet />

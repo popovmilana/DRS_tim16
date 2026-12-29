@@ -10,7 +10,7 @@ from werkzeug.security import generate_password_hash
 
 from ..domain.enums import Role
 from ..extensions import db
-from ..infrastructure.db.models import Comment, Favorite, Location, Rating, User
+from ..infrastructure.db.models import Catch, Comment, Favorite, Location, Rating, User
 
 PASSWORD = "Test123!"
 
@@ -75,6 +75,26 @@ def seed_locations():
             text="Uhvatila sam soma od 8 kg na kedera, preporuka za jesen.",
         ),
     ])
+def seed_catches():
+    """Celina 1: ulovi ribolovca na lokacijama iz seed_locations."""
+    ribolovac = db.session.scalar(db.select(User).filter_by(email="ribolovac@ribolov.rs"))
+    dunav = db.session.scalar(db.select(Location).filter_by(name="Dunav kod Banatske Palanke"))
+    srebrno = db.session.scalar(db.select(Location).filter_by(name="Srebrno jezero"))
+
+    db.session.add_all([
+        Catch(
+            user_id=ribolovac.id, location_id=dunav.id, species="som",
+            weight_kg=8.2, length_cm=104, caught_on=date(2026, 10, 3),
+        ),
+        Catch(
+            user_id=ribolovac.id, location_id=dunav.id, species="smuđ",
+            weight_kg=2.1, length_cm=58, caught_on=date(2026, 11, 14),
+        ),
+        Catch(
+            user_id=ribolovac.id, location_id=srebrno.id, species="šaran",
+            weight_kg=6.5, length_cm=71, caught_on=date(2026, 9, 20),
+        ),
+    ])
 
 
 def run_seed(reset=False):
@@ -87,7 +107,7 @@ def run_seed(reset=False):
 
     seed_users()
     seed_locations()  # Celina 3
-    # Celina 1 ovde dodaje: seed_catches()
+    seed_catches()  # Celina 1
 
     db.session.commit()
     click.echo(f"Ubaceni test podaci. Lozinka za sve naloge: {PASSWORD}")

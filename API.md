@@ -25,7 +25,7 @@ Povezivanje i sobe prave Celine 1 i 2. Predlog dogadjaja (klijent salje JWT: `io
 | Dogadjaj | Smer | Soba | Podaci | Celina |
 | --- | --- | --- | --- | --- |
 | author_request:new | server -> klijent | admins | AuthorRequest.to_dict() | 2 |
-| catch:new | server -> klijent | location:&lt;id&gt; | Catch.to_dict() | 1 |
+| catch:new | server -> klijent | user:&lt;id&gt; (pratioci lokacije) | Catch + location_name, user | 1 |
 | location:follow | klijent -> server | - | `{location_id}` | 3 |
 
 ## Celina 1 – Autentifikacija, ulov

@@ -41,6 +41,8 @@ def handle_connect(auth=None):
         if user is None or user.role != payload.get("role"):
             return False
 
+        join_room(f"user:{user_id}")
+
         if user.role == Role.ADMIN.value:
             join_room("admins")
 
@@ -98,3 +100,8 @@ def notify_author_request(data):
             data,
             to=sid,
         )
+
+def notify_new_catch(follower_ids, data):
+    """Celina 1: obavestenje pratiocima lokacije o novom ulovu."""
+    for follower_id in follower_ids:
+        socketio.emit("catch:new", data, to=f"user:{follower_id}")

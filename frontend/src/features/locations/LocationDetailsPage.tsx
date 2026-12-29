@@ -16,6 +16,7 @@ import SectionCard from '../../shared/components/SectionCard'
 import WaterCover from '../../shared/components/WaterCover'
 import { difficultyLabels, formatDate, label, tagLabels, waterTypeLabels } from '../../shared/format'
 import ForecastPanel from '../forecast/ForecastPanel'
+import LocationCatches from '../catches/LocationCatches'
 import CommentsSection from './CommentsSection'
 import { TAGS } from './locationForm'
 
@@ -267,7 +268,7 @@ export default function LocationDetailsPage() {
             </Stack>
           </SectionCard>
 
-          {/* Celina 1: SectionCard „Ulovi” sa rekordnim ulovom na ovoj lokaciji */}
+          <LocationCatches locationId={location.id} />
 
           <CommentsSection locationId={location.id} />
         </Stack>

@@ -6,6 +6,7 @@ from ...domain.errors import ForbiddenError, NotFoundError
 from ...infrastructure.db.models import Catch
 from ...infrastructure.db.repositories.catch_repository import CatchRepository
 from ...infrastructure.db.repositories.location_repository import LocationRepository
+from ...infrastructure.realtime.events import notify_new_catch
 
 
 class CatchService:
@@ -30,7 +31,12 @@ class CatchService:
         item = Catch(user_id=user_id, **clean)
         self.catches.add(item)
         self.catches.commit()
-        return self._to_dict(item)
+        result = self._to_dict(item)
+        followers = [
+            follower_id for follower_id in self.catches.follower_ids(item.location_id) if follower_id != user_id
+        ]
+        notify_new_catch(followers, result)
+        return result
 
     def update(self, user_id: int, catch_id: int, data: Any) -> Dict[str, Any]:
         item = self._get_owned(user_id, catch_id)
