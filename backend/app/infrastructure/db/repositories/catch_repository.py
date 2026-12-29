@@ -2,6 +2,7 @@ from typing import List, Optional
 
 from ....extensions import db
 from ..models.catch import Catch
+from ..models.location import Follow
 from .base import BaseRepository
 
 
@@ -32,3 +33,7 @@ class CatchRepository(BaseRepository[Catch]):
             .limit(1)
         )
         return db.session.scalar(query)
+        
+    def follower_ids(self, location_id: int) -> List[int]:
+        query = db.select(Follow.user_id).where(Follow.location_id == location_id)
+        return list(db.session.scalars(query))
